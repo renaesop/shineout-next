@@ -34,6 +34,17 @@ function compile(code: string) {
   }).code as string;
 }
 
+function bundle(code: string) {
+  const map = {
+    version: 3,
+    sources: ['input.js'],
+    sourcesContent: [code],
+    names: [],
+    mappings: 'AAAA',
+  };
+  return minifyUmd({ code, map: JSON.stringify(map) }, 'output.js');
+}
+
 function evaluate(code: string) {
   return runInNewContext(
     code + '\nShineout;',
@@ -64,6 +75,17 @@ describe('Standalone UMD constants', () => {
       outer: 'module',
       key: 'caption',
     });
+  });
+
+  it('declares the most used constants first without reordering any reads', () => {
+    const code = compile(`
+      var Shineout = (function() {
+        const keys = [${values}, ${Array(24).fill('"message"').join(',')}];
+        return [keys[0], keys[19], keys[20], keys[43]];
+      })();
+    `);
+    expect(code.match(/"message"|"caption"/g)).toEqual(['"message"', '"caption"']);
+    expect(evaluate(code)).toEqual(['caption', 'caption', 'message', 'message']);
   });
 
   it('keeps optional calls short-circuiting and reads the receiver once', () => {
@@ -121,6 +143,33 @@ describe('Standalone UMD constants', () => {
     expect(evaluate(code)).toEqual(['caption', 20]);
   });
 
+  it('keeps common props in shorthand form across nested scopes', async () => {
+    const result = await bundle(`
+      var Shineout = (function() {
+        return (jssStyle, semClass, semStyle, size, onChange, keygen, mode, disabled) => ({
+          props: { jssStyle, semClass, semStyle, size, onChange, keygen, mode, disabled },
+          read: (size) => [size, keygen, onChange(size)],
+        });
+      })();
+    `);
+    expect(result.code).toContain(
+      '{jssStyle,semClass,semStyle,size,onChange,keygen,mode,disabled}',
+    );
+    const onChange = (value: number) => value + 1;
+    const view = evaluate(result.code)('a', 'b', 'c', 12, onChange, 'id', 'row', true);
+    expect(view.read(7)).toEqual([7, 'id', 8]);
+    expect(view.props).toEqual({
+      jssStyle: 'a',
+      semClass: 'b',
+      semStyle: 'c',
+      size: 12,
+      onChange,
+      keygen: 'id',
+      mode: 'row',
+      disabled: true,
+    });
+  });
+
   it('preserves notices before dropping dead code and ignores comment lookalikes in strings', async () => {
     const code = `
       /*! banner */
@@ -133,14 +182,7 @@ describe('Standalone UMD constants', () => {
       ${source}
       Shineout.marker = "/* @license in a string */";
     `;
-    const map = {
-      version: 3,
-      sources: ['input.js'],
-      sourcesContent: [code],
-      names: [],
-      mappings: 'AAAA',
-    };
-    const result = await minifyUmd({ code, map: JSON.stringify(map) }, 'output.js');
+    const result = await bundle(code);
     expect(result.code).toContain('/*! banner */');
     expect(result.code).toContain('/** @license Example */');
     expect(result.code).toContain('/* ! Copyright Example */');

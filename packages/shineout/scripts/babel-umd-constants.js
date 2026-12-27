@@ -49,9 +49,12 @@ module.exports = ({ types: t }) => ({
 
       const declarations = [];
       let index = 0;
-      for (const [value, paths] of uses) {
-        // Less frequent strings cost more to declare than gzip saves.
-        if (paths.length < 18) continue;
+      // Keep only profitable strings. Terser assigns short names in declaration
+      // order, so give the most frequently referenced constants priority.
+      const frequent = [...uses]
+        .filter(([, paths]) => paths.length >= 18)
+        .sort((a, b) => b[1].length - a[1].length);
+      for (const [value, paths] of frequent) {
         let name;
         do {
           name = '_string' + index++;

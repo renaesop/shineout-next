@@ -39,6 +39,20 @@ module.exports = async function minifyUmd(chunk, filename) {
   return minify(shared.code, {
     ecma: 2020,
     compress: false,
+    // Keep common destructuring, shorthand props and semantic style calls
+    // consistent across component scopes so gzip can reuse longer matches.
+    mangle: {
+      reserved: [
+        'jssStyle',
+        'semClass',
+        'semStyle',
+        'size',
+        'onChange',
+        'keygen',
+        'mode',
+        'disabled',
+      ],
+    },
     format: { comments: false, preamble },
     sourceMap: {
       content: shared.map,
