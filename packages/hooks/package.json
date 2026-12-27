@@ -18,7 +18,6 @@
   "dependencies": {
     "dayjs": "^1.11.9",
     "react-fast-compare": "^3.2.2",
-    "@shined/reactive": "^0.3.3",
     "immer": "^9.0.0"
   },
   "peerDependencies": {
