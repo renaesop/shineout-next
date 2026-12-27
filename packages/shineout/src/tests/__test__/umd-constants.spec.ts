@@ -1,3 +1,4 @@
+import { SourceMap } from 'node:module';
 import { runInNewContext } from 'node:vm';
 
 const { transformSync } = require('@babel/core');
@@ -248,4 +249,176 @@ it('keeps captured variables distinct when assigning longer names', async () => 
   const values = evaluate(result.code)(...Array.from({ length: 128 }, (_, i) => i));
   expect(values.slice(52, 57)).toEqual([52, 53, 54, 55, 56]);
   expect(values[128]('inner')).toEqual(['inner', 127]);
+});
+
+describe('Standalone UMD function order', () => {
+  it('places related functions together without running initializers or defaults early', () => {
+    const code = compile(`
+      var Shineout = (function () {
+        'use strict';
+        const events = [];
+        function first(item) { return item.caption + item.title; }
+        const mark = value => (events.push(value), value);
+        const left = mark("left"), unrelated = list => list.reverse(), right = mark("right");
+        const second = (item, suffix = mark("suffix")) => item.caption + item.title + suffix;
+        return { events, first, second, unrelated, left, right };
+      })();
+    `);
+    expect(code).toMatch(/return item\.caption \+ item\.title;\s*\}\s*const second =/);
+    const lib = evaluate(code);
+    expect(lib.events).toEqual(['left', 'right']);
+    expect(lib.first({ caption: 'a', title: 'b' })).toBe('ab');
+    expect(lib.second({ caption: 'c', title: 'd' })).toBe('cdsuffix');
+    expect(lib.events).toEqual(['left', 'right', 'suffix']);
+    expect(lib.unrelated([1, 2])).toEqual([2, 1]);
+  });
+
+  it('keeps early reads in the temporal dead zone through cycles and hoisted functions', () => {
+    const code = compile(`
+      var Shineout = (function () {
+        'use strict';
+        const events = [];
+        function probe(get) {
+          try { events.push(get()); } catch (error) { events.push(error.name); }
+        }
+        probe(() => typeof direct);
+        const direct = () => "direct";
+        const enter = (n = 1) => n ? relay(n - 1) : late();
+        probe(enter);
+        const a = probe(outer), late = () => "ready", b = probe(enter);
+        function relay(n) { return enter(n); }
+        function outer(fn = () => separate()) { return fn(); }
+        const separate = () => "separate";
+        return [events, outer()];
+      })();
+    `);
+    expect(evaluate(code)).toEqual([
+      ['ReferenceError', 'ReferenceError', 'ReferenceError', 'ready'],
+      'separate',
+    ]);
+  });
+
+  it('checks all hops when a caller is declared after its dependencies', () => {
+    const code = compile(`
+      var Shineout = (function () {
+        'use strict';
+        const events = [];
+        function read() { return late(); }
+        function middle() { return read(); }
+        function start() { return middle(); }
+        try { events.push(start()); } catch (error) { events.push(error.name); }
+        const late = () => "ready";
+        return [events, start()];
+      })();
+    `);
+    expect(evaluate(code)).toEqual([['ReferenceError'], 'ready']);
+  });
+
+  it.each(['late()', 'late = 1'])(
+    'keeps the outer binding in a switch discriminant closure containing %s',
+    async (access) => {
+      const result = await bundle(`
+      var Shineout = (function (exports) {
+        'use strict';
+        function read() { return late(); }
+        try {
+          switch ((() => ${access})()) {
+            case 1:
+              const late = Number(exports.x);
+              exports.value = String(late);
+              break;
+            case 2: exports.value = 2; break;
+            default:
+              exports.value = 0;
+          }
+        } catch (error) { exports.value = error.name; }
+        const late = () => 1;
+        exports.read = read;
+        exports.again = read;
+        exports.late = late;
+        return exports;
+      })({});
+    `);
+      const lib = evaluate(result.code);
+      expect(lib.value).toBe('ReferenceError');
+      expect(lib.read()).toBe(1);
+      expect(lib.again).toBe(lib.read);
+    },
+  );
+
+  it('preserves a read through a reassigned hoisted declaration', () => {
+    const code = compile(`
+      var Shineout = (function () {
+        'use strict';
+        const events = [];
+        try { read(); } catch (error) { events.push(error.name); }
+        const late = () => "too soon", report = () => events;
+        function read() { events.push(late()); }
+        read = report;
+        return read();
+      })();
+    `);
+    expect(evaluate(code)).toEqual(['ReferenceError']);
+  });
+
+  it('keeps the last of two declarations with the same name', () => {
+    const code = compile(`
+      var Shineout = (function () {
+        'use strict';
+        function first(item) { return item.caption + item.title; }
+        function read() { return 1; }
+        function read(item) { return item.caption + item.title; }
+        return read({ caption: 'a', title: 'b' });
+      })();
+    `);
+    expect(evaluate(code)).toBe('ab');
+  });
+
+  it('maps split declaration keywords to their own initializers', async () => {
+    const source = `var Shineout = (function (exports) {
+      'use strict';
+      function first(item) { return item.caption + item.title; }
+      exports.start = String(exports.x);
+      const second = item => item.caption + item.title,
+        flag = Number(exports.y);
+      return { first, second, flag, again: second, repeat: first, count: flag };
+    })({});`;
+    const input = transformSync(source, {
+      sourceMaps: true,
+      sourceFileName: 'entry.js',
+      configFile: false,
+      babelrc: false,
+    });
+    const out = await minifyUmd({ code: input.code, map: JSON.stringify(input.map) }, 'out.js');
+    const map = new SourceMap(JSON.parse(out.map));
+    const locations: string[] = [];
+    const code: string = out.code.split('\n')[0];
+    for (const match of code.matchAll(/\bconst\b/g)) {
+      const entry = map.findEntry(0, match.index!);
+      if ('originalLine' in entry) {
+        locations.push(source.split('\n')[entry.originalLine].slice(entry.originalColumn));
+      }
+    }
+    expect(locations).toEqual([
+      'second = item => item.caption + item.title,',
+      'flag = Number(exports.y);',
+    ]);
+  });
+
+  it('does not move assignments, classes, function calls or destructuring across reads', () => {
+    const code = compile(`
+      var Shineout = (function () {
+        'use strict';
+        const events = [];
+        const log = text => events.push(text);
+        try { changed = null; } catch (error) { log(error.name); }
+        const changed = () => 42;
+        const { read } = { get read() { log("get"); return changed; } };
+        class Cell { static value = log("class"); }
+        const value = read();
+        return [events, value, Cell.value];
+      })();
+    `);
+    expect(evaluate(code)).toEqual([['ReferenceError', 'get', 'class'], 42, 3]);
+  });
 });

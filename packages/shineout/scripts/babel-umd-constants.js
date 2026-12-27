@@ -1,3 +1,4 @@
+const groupFunctions = require('./umd-functions');
 const { singleCount } = require('./umd-identifiers');
 
 // Run between compression and name mangling, when the surviving strings and
@@ -5,7 +6,7 @@ const { singleCount } = require('./umd-identifiers');
 module.exports = ({ types: t }) => ({
   name: 'umd-string-constants',
   visitor: {
-    VariableDeclarator(declaration) {
+    VariableDeclarator(declaration, state) {
       if (!t.isIdentifier(declaration.node.id, { name: 'Shineout' })) return;
       if (!declaration.get('init').isCallExpression()) return;
       const factory = declaration.get('init.callee');
@@ -82,6 +83,7 @@ module.exports = ({ types: t }) => ({
           path.replaceWith(t.inherits(t.cloneNode(id), path.node));
         }
       }
+      if (!identifiers.has('eval')) groupFunctions(factory, state.file.code, t);
       if (declarations.length)
         factory.get('body').unshiftContainer('body', t.variableDeclaration('const', declarations));
       declaration.skip();
