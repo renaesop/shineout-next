@@ -14,46 +14,74 @@ import { useSemantic } from '../common';
 // The first masked portal owns the original page styles. Other portals can
 // close in any order, including while a different one is animating out.
 let scrollLocks = 0;
-let originalOverflow: string;
-let originalPadding: string;
+let restoreScroll: () => void;
 
 function lockScroll() {
-  const { style } = document.documentElement;
   if (scrollLocks === 0) {
-    originalOverflow = style.overflow;
-    originalPadding = style.paddingRight;
+    const { style } = document.documentElement;
+    const gap = window.innerWidth - util.docSize.width;
+    const keys = ['overflow', 'overflow-x', 'overflow-y'];
+    const addPadding =
+      gap > 0 &&
+      !style.paddingRight &&
+      !getComputedStyle(document.documentElement).scrollbarGutter?.includes('stable');
+    const previous = keys.map((key) => ({
+      key,
+      value: style.getPropertyValue(key),
+      priority: style.getPropertyPriority(key),
+    }));
     style.overflow = 'hidden';
-    if (!originalPadding) style.paddingRight = `${window.innerWidth - util.docSize.width}px`;
+    if (addPadding) style.paddingRight = `${gap}px`;
+    restoreScroll = () => {
+      style.removeProperty('overflow');
+      for (const { key, value, priority } of previous) {
+        if (value) style.setProperty(key, value, priority);
+      }
+      if (addPadding) style.removeProperty('padding-right');
+    };
   }
   scrollLocks += 1;
   return () => {
     scrollLocks -= 1;
-    if (!scrollLocks) {
-      style.overflow = originalOverflow;
-      style.paddingRight = originalPadding;
-    }
+    if (!scrollLocks) restoreScroll();
   };
 }
 
-type Stack = 'instances' | 'masks' | 'left' | 'right';
+interface Layer {
+  id: string;
+  parent?: string;
+  mask: boolean;
+  side?: 'left' | 'right';
+}
 
-const stacks = createStore<Record<Stack, string[]>>({
-  instances: [],
-  masks: [],
-  left: [],
-  right: [],
-});
+const ParentLayer = React.createContext<{ id: string; visible: boolean } | undefined>(undefined);
+const stacks = createStore<{ layers: Layer[] }>({ layers: [] });
 
-// Each effect owns one entry. Read the latest stack at both ends since
-// several portals can mount or unmount in the same React commit.
-function useStack(id: string, key?: Stack) {
+// Updating a drawer's side or mask must not move it in front of later portals.
+function useStack({ id, parent, mask, side }: Layer, active: boolean) {
   useEffect(() => {
-    if (!key) return;
-    stacks.update({ [key]: [...stacks.getSnapshot()[key], id] });
+    if (!active) return;
     return () => {
-      stacks.update({ [key]: stacks.getSnapshot()[key].filter((entry) => entry !== id) });
+      stacks.update({ layers: stacks.getSnapshot().layers.filter((layer) => layer.id !== id) });
     };
-  }, [key, id]);
+  }, [active, id]);
+
+  useEffect(() => {
+    if (!active) return;
+    const layers = stacks.getSnapshot().layers.slice();
+    const index = layers.findIndex((layer) => layer.id === id);
+    const entry = { id, parent, mask, side };
+    if (index >= 0) {
+      layers[index] = entry;
+    } else {
+      // A nested portal can run its effect before the parent in the same commit.
+      const child = layers.findIndex((layer) => layer.parent === id);
+      layers.splice(child < 0 ? layers.length : child, 0, entry);
+    }
+    stacks.update({ layers });
+  }, [id, parent, active, mask, side]);
+
+  return stacks.useSnapshot().layers;
 }
 
 let mousePosition: { x: number; y: number } | null = null;
@@ -108,10 +136,16 @@ const Modal = (props: ModalContentProps) => {
     instanceId: util.generateUUID(),
   });
 
-  const config = stacks.useSnapshot();
-
-  const [animation, setAnimation] = useState(props.visible || props.autoShow);
-  const [visible, setVisible] = useState(props.visible || props.autoShow);
+  // Closing parents keep their last children mounted during the animation.
+  // Pass visibility through context so nested portals also receive the close.
+  const parent = useContext(ParentLayer);
+  const requested = parent?.visible !== false && !!props.visible;
+  const [animation, setAnimation] = useState(requested || props.autoShow);
+  const [visible, setVisible] = useState(requested || props.autoShow);
+  const layer = React.useMemo(() => ({ id: context.instanceId, visible: !!visible }), [
+    context.instanceId,
+    visible,
+  ]);
 
   const moveInfo = useDragMove();
 
@@ -186,12 +220,12 @@ const Modal = (props: ModalContentProps) => {
   }, []);
 
   useEffect(() => {
-    // sync aniamtion
-    if (!props.autoShow) {
-      setVisible(!!props.visible);
+    // A portal first mounted inside a hidden parent has no exit to animate.
+    if (!props.autoShow && requested !== !!visible) {
+      setVisible(requested);
       setAnimation(true);
     }
-  }, [props.visible]);
+  }, [requested, visible, props.autoShow]);
 
   const maskProp = props.mask ?? globalConfig.modal?.mask;
   const hideMask = props.hideMask || maskProp === false;
@@ -201,15 +235,18 @@ const Modal = (props: ModalContentProps) => {
   // next visible mask and the drawer offsets must update when closing starts.
   const { instanceId } = context;
   const canDestroy = !visible && !animation;
-  useStack(instanceId, canDestroy ? undefined : 'instances');
-  useStack(instanceId, props.maskFollowTop && visible && !hideMask ? 'masks' : undefined);
-  useStack(instanceId, visible ? side : undefined);
-
+  const follows = !!(props.maskFollowTop && visible && !hideMask);
+  const layers = useStack(
+    { id: instanceId, parent: parent?.id, mask: follows, side: visible ? side : undefined },
+    !canDestroy,
+  );
+  const index = layers.findIndex((layer) => layer.id === instanceId);
+  const above = layers.slice(index + 1);
   const showMask = props.maskFollowTop
-    ? config.masks[config.masks.length - 1] === instanceId
+    ? follows && index >= 0 && !above.some((layer) => layer.mask)
     : props.forceMask
-      ? config.instances.includes(instanceId)
-      : config.instances[0] === instanceId;
+      ? index >= 0
+      : index === 0;
 
   const lock = !hideMask && !canDestroy;
   useEffect(() => {
@@ -368,9 +405,8 @@ const Modal = (props: ModalContentProps) => {
     height: props.fullScreen ? undefined : height,
   };
   if (props.cascade && side) {
-    const siblings = config[side];
     const offset = typeof props.cascade === 'object' ? props.cascade.width || 180 : 180;
-    const displaced = siblings.includes(instanceId) && siblings[siblings.length - 1] !== instanceId;
+    const displaced = visible && index >= 0 && above.some((layer) => layer.side === side);
     panelStyle.willChange = 'margin';
     panelStyle[side === 'left' ? 'marginLeft' : 'marginRight'] = displaced ? `${offset}px` : '0px';
     panelStyle.transition = displaced ? 'margin 0.3s ease 0.05s' : 'margin 0.2s ease';
@@ -459,7 +495,7 @@ const Modal = (props: ModalContentProps) => {
             className={classNames(modalClasses?.panel, props.className, semClass('container'))}
             style={{ ...panelStyle, ...semStyle('container') }}
           >
-            {content}
+            <ParentLayer.Provider value={layer}>{content}</ParentLayer.Provider>
           </div>
         </div>
       </div>
