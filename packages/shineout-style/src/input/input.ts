@@ -1,59 +1,9 @@
-import border, { getSizeBorderRadius } from './input-border';
+import border, { getSizeBorderRadius, inputBorderToken } from './input-border';
 
 import { JsStyles } from '../jss-style';
 import token from '@sheinx/theme';
 import { InputClasses } from '@sheinx/base';
 
-const inputBorderToken = {
-  lineHeight: token.lineHeightDynamic,
-  borderRadius: token.inputBorderRadius,
-
-  fontSize: token.inputFontSize,
-  fontWeight: token.inputFontWeight,
-  smallFontSize: token.inputSmallFontSize,
-  largeFontSize: token.inputLargeFontSize,
-
-  paddingY: token.inputPaddingY,
-  smallPaddingY: token.inputSmallPaddingY,
-  largePaddingY: token.inputLargePaddingY,
-
-  paddingX: token.inputPaddingX,
-  smallPaddingX: token.inputSmallPaddingX,
-  largePaddingX: token.inputLargePaddingX,
-
-  borderColor: token.inputBorderColor,
-  borderWidth: token.inputBorderWidth,
-  focusBorderColor: token.inputFocusBorderColor,
-  hoverBorderColor: token.inputHoverBorderColor,
-  disabledBorderColor: token.inputDisabledBorderColor,
-  errorBorderColor: token.inputErrorBorderColor,
-  errorHoverBorderColor: token.inputErrorHoverBorderColor,
-  errorFocusBorderColor: token.inputErrorFocusBorderColor,
-
-  fontColor: token.inputFontColor,
-  disabledFontColor: token.inputDisabledFontColor,
-  disabledPlaceholderColor: token.inputDisabledPlaceholderColor,
-
-  backgroundColor: token.inputBackgroundColor,
-  hoverBackgroundColor: token.inputHoverBackgroundColor,
-  focusBackgroundColor: token.inputFocusBackgroundColor,
-  disabledBackgroundColor: token.inputDisabledBackgroundColor,
-  errorBackgroundColor: token.inputErrorBackgroundColor,
-  errorFocusBackgroundColor: token.inputErrorFocusBackgroundColor,
-  errorHoverBackgroundColor: token.inputErrorHoverBackgroundColor,
-
-  focusShadow: token.inputFocusShadow,
-  errorFocusShadow: token.inputErrorFocusShadow,
-
-  innerTitlePaddingY: token.inputInnerPaddingY,
-  innerTitlePaddingX: token.inputInnerPaddingX,
-
-  smallInnerTitlePaddingY: token.inputInnerSmallPaddingY,
-  smallInnerTitlePaddingX: token.inputInnerSmallPaddingX,
-
-  largeInnerTitlePaddingY: token.inputInnerLargePaddingY,
-  largeInnerTitlePaddingX: token.inputInnerLargePaddingX,
-};
 const inputBorder = border('wrapper', inputBorderToken);
 const groupBorder = border('group', inputBorderToken);
 const { wrapper, ...resetWrapper } = inputBorder;

@@ -1,6 +1,4 @@
 import dayjs from 'dayjs';
-import zonedTimeToUtc from 'date-fns-tz/zonedTimeToUtc';
-import utcToZonedTime from 'date-fns-tz/utcToZonedTime';
 import advancedFormat from 'dayjs/plugin/advancedFormat';
 import quarterOfYear from 'dayjs/plugin/quarterOfYear';
 import isoWeek from 'dayjs/plugin/isoWeek';
@@ -8,7 +6,6 @@ import weekday from 'dayjs/plugin/weekday';
 import weekYear from 'dayjs/plugin/weekYear';
 import weekOfYear from 'dayjs/plugin/weekOfYear';
 import customParseFormat from 'dayjs/plugin/customParseFormat';
-import relativeTime from 'dayjs/plugin/relativeTime';
 import enLocale from 'dayjs/locale/en';
 import { util } from '@sheinx/hooks';
 
@@ -45,7 +42,6 @@ const en2Locate = {
 dayjs.locale(en2Locate, undefined, true);
 dayjs.extend(advancedFormat);
 dayjs.extend(isoWeek);
-dayjs.extend(relativeTime);
 dayjs.extend(weekday);
 dayjs.extend(weekOfYear);
 dayjs.extend(weekYear);
@@ -80,6 +76,34 @@ function getDayJsLocate(options?: DateOptions) {
   return 'en';
 }
 
+// DatePicker accepts fixed, whole-hour offsets only. Copy wall-clock fields
+// instead of using the host offset, which can change across a DST boundary.
+// Setting the year explicitly also preserves years 0 through 99.
+function convertFixedOffset(input: Date, hours: number, back: boolean) {
+  const offset = hours * 3600000;
+  const result = new Date(0);
+  if (back) {
+    result.setUTCFullYear(input.getFullYear(), input.getMonth(), input.getDate());
+    result.setUTCHours(
+      input.getHours(),
+      input.getMinutes(),
+      input.getSeconds(),
+      input.getMilliseconds(),
+    );
+    result.setTime(result.getTime() - offset);
+  } else {
+    const local = new Date(input.getTime() + offset);
+    result.setFullYear(local.getUTCFullYear(), local.getUTCMonth(), local.getUTCDate());
+    result.setHours(
+      local.getUTCHours(),
+      local.getUTCMinutes(),
+      local.getUTCSeconds(),
+      local.getUTCMilliseconds(),
+    );
+  }
+  return result;
+}
+
 function transDateWithZone(dd: Date, options: DateOptions = {}, back = false) {
   if (options.timeZone) {
     const timezoneHH = /^([+-]\d{2})$/;
@@ -87,7 +111,7 @@ function transDateWithZone(dd: Date, options: DateOptions = {}, back = false) {
     if (timezoneHH.test(options.timeZone)) {
       const num = +options.timeZone;
       if (num <= 13 && num >= -12) {
-        return back ? zonedTimeToUtc(dd, options.timeZone) : utcToZonedTime(dd, options.timeZone);
+        return convertFixedOffset(dd, num, back);
       }
     }
     devUseWarning.error(`timeZone is not supported: ${options.timeZone}`);

@@ -1,62 +1,11 @@
 import token, { getTokenName } from '@sheinx/theme';
 import { JsStyles } from '../jss-style';
-import border from '../input/input-border';
+import border, { selectBorderToken } from '../input/input-border';
 import { CascaderClasses } from '@sheinx/base';
 
 export type CascaderClassType = keyof CascaderClasses;
 
-const inputBorderToken = {
-  lineHeight: token.lineHeightDynamic,
-  borderRadius: token.inputBorderRadius,
-
-  fontSize: token.inputFontSize,
-  fontWeight: token.inputFontWeight,
-  smallFontSize: token.inputSmallFontSize,
-  largeFontSize: token.inputLargeFontSize,
-
-  paddingY: token.selectPaddingY,
-  smallPaddingY: token.selectSmallPaddingY,
-  largePaddingY: token.selectLargePaddingY,
-
-  paddingX: token.selectPaddingX,
-  smallPaddingX: token.selectSmallPaddingX,
-  largePaddingX: token.selectLargePaddingX,
-
-  borderColor: token.inputBorderColor,
-  borderWidth: token.inputBorderWidth,
-  focusBorderColor: token.inputFocusBorderColor,
-  hoverBorderColor: token.inputHoverBorderColor,
-  disabledBorderColor: token.inputDisabledBorderColor,
-  errorBorderColor: token.inputErrorBorderColor,
-  errorHoverBorderColor: token.inputErrorHoverBorderColor,
-  errorFocusBorderColor: token.inputErrorFocusBorderColor,
-
-  fontColor: token.inputFontColor,
-  disabledFontColor: token.inputDisabledFontColor,
-  disabledPlaceholderColor: token.inputDisabledPlaceholderColor,
-
-  backgroundColor: token.inputBackgroundColor,
-  hoverBackgroundColor: token.inputHoverBackgroundColor,
-  focusBackgroundColor: token.inputFocusBackgroundColor,
-  disabledBackgroundColor: token.inputDisabledBackgroundColor,
-  errorBackgroundColor: token.inputErrorBackgroundColor,
-  errorFocusBackgroundColor: token.inputErrorFocusBackgroundColor,
-  errorHoverBackgroundColor: token.inputErrorHoverBackgroundColor,
-
-  focusShadow: token.inputFocusShadow,
-  errorFocusShadow: token.inputErrorFocusShadow,
-
-  innerTitlePaddingY: token.inputInnerPaddingY,
-  innerTitlePaddingX: token.inputInnerPaddingX,
-
-  smallInnerTitlePaddingY: token.inputInnerSmallPaddingY,
-  smallInnerTitlePaddingX: token.inputInnerSmallPaddingX,
-
-  largeInnerTitlePaddingY: token.inputInnerLargePaddingY,
-  largeInnerTitlePaddingX: token.inputInnerLargePaddingX,
-};
-
-const inputBorder = border('wrapper', inputBorderToken);
+const inputBorder = border('wrapper', selectBorderToken);
 const { wrapper, wrapperDisabled, ...resetWrapper } = inputBorder;
 
 const cascaderStyle: JsStyles<CascaderClassType> = {

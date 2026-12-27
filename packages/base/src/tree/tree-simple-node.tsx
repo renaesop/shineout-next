@@ -4,7 +4,7 @@ import { TreeClasses } from './tree.type';
 import { TreeSimpleNodeProps } from './tree-node.type';
 import TreeContent from './tree-content';
 import { useTreeContext } from './tree-context';
-import { useTreeNode, ObjectType, util, KeygenResult } from '@sheinx/hooks';
+import { useTreeNode, util, KeygenResult } from '@sheinx/hooks';
 import { useConfig } from '../config';
 
 let placeElement: HTMLDivElement | null = null;
@@ -190,12 +190,7 @@ const Node = <DataItem, Value extends KeygenResult[]>(
     dragImage.current.style.background = '#fff';
     dragImage.current.style.boxShadow = '0 0 5px 0 rgba(0, 0, 0, 0.1)';
 
-    if (dragImageStyle) {
-      Object.keys(dragImageStyle).forEach((k) => {
-        const styleKey = k as keyof typeof dragImageStyle;
-        (dragImage.current?.style as ObjectType)[styleKey] = dragImageStyle[styleKey];
-      });
-    }
+    if (dragImageStyle) Object.assign(dragImage.current.style, dragImageStyle);
 
     e.dataTransfer.setDragImage(dragImage.current, e.clientX - rect.left, e.clientY - rect.top);
 

@@ -1,4 +1,4 @@
-import { getTokenName } from '@sheinx/theme';
+import token, { getTokenName } from '@sheinx/theme';
 import type { CSSProperties } from 'react';
 
 const supportsHas = () => {
@@ -74,6 +74,69 @@ interface Token {
   largeInnerTitlePaddingY: string;
   largeInnerTitlePaddingX: string;
 }
+
+export const inputBorderToken: Token = {
+  lineHeight: token.lineHeightDynamic,
+  borderRadius: token.inputBorderRadius,
+
+  fontSize: token.inputFontSize,
+  fontWeight: token.inputFontWeight,
+  smallFontSize: token.inputSmallFontSize,
+  largeFontSize: token.inputLargeFontSize,
+
+  paddingY: token.inputPaddingY,
+  smallPaddingY: token.inputSmallPaddingY,
+  largePaddingY: token.inputLargePaddingY,
+
+  paddingX: token.inputPaddingX,
+  smallPaddingX: token.inputSmallPaddingX,
+  largePaddingX: token.inputLargePaddingX,
+
+  borderColor: token.inputBorderColor,
+  borderWidth: token.inputBorderWidth,
+  focusBorderColor: token.inputFocusBorderColor,
+  hoverBorderColor: token.inputHoverBorderColor,
+  disabledBorderColor: token.inputDisabledBorderColor,
+  errorBorderColor: token.inputErrorBorderColor,
+  errorHoverBorderColor: token.inputErrorHoverBorderColor,
+  errorFocusBorderColor: token.inputErrorFocusBorderColor,
+
+  fontColor: token.inputFontColor,
+  disabledFontColor: token.inputDisabledFontColor,
+  disabledPlaceholderColor: token.inputDisabledPlaceholderColor,
+
+  backgroundColor: token.inputBackgroundColor,
+  hoverBackgroundColor: token.inputHoverBackgroundColor,
+  focusBackgroundColor: token.inputFocusBackgroundColor,
+  disabledBackgroundColor: token.inputDisabledBackgroundColor,
+  errorBackgroundColor: token.inputErrorBackgroundColor,
+  errorFocusBackgroundColor: token.inputErrorFocusBackgroundColor,
+  errorHoverBackgroundColor: token.inputErrorHoverBackgroundColor,
+
+  focusShadow: token.inputFocusShadow,
+  errorFocusShadow: token.inputErrorFocusShadow,
+
+  innerTitlePaddingY: token.inputInnerPaddingY,
+  innerTitlePaddingX: token.inputInnerPaddingX,
+
+  smallInnerTitlePaddingY: token.inputInnerSmallPaddingY,
+  smallInnerTitlePaddingX: token.inputInnerSmallPaddingX,
+
+  largeInnerTitlePaddingY: token.inputInnerLargePaddingY,
+  largeInnerTitlePaddingX: token.inputInnerLargePaddingX,
+};
+
+export const selectBorderToken: Token = {
+  ...inputBorderToken,
+  paddingY: token.selectPaddingY,
+  smallPaddingY: token.selectSmallPaddingY,
+  largePaddingY: token.selectLargePaddingY,
+
+  paddingX: token.selectPaddingX,
+  smallPaddingX: token.selectSmallPaddingX,
+  largePaddingX: token.selectLargePaddingX,
+};
+
 export default <T extends string>(name: T, token: Token = {} as any) => {
   const radius = getSizeBorderRadius(token.borderRadius);
 

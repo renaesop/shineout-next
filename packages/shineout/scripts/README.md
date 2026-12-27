@@ -1,0 +1,26 @@
+# Building the modern UMD bundle
+
+Run `pnpm run build:umd:modern` at the workspace root after installing dependencies.
+If you also run `pnpm run build:pkg`, run it first because it cleans the output directory.
+
+The modern build targets Chrome and Edge 80, Firefox 83 and Safari 14. It keeps all
+components, both themes and the built-in icons. It uses the existing `Shineout`
+global, AMD and CommonJS interfaces. React and ReactDOM are the only external
+modules. The regular build keeps its existing browser targets.
+
+The command writes the following files to `packages/shineout/dist/dist/`.
+
+- Load `shineout.modern.min.js` after React and ReactDOM. The script contains the
+  component code and styles and makes no requests for additional chunks.
+- Serve `shineout.modern.min.js.gz` as the HTTP gzip representation of the same
+  script for clients that accept gzip. Set the Content-Encoding header to
+  `gzip`, use a JavaScript content type and vary responses by Accept-Encoding.
+  The browser handles decompression. The application only loads one script.
+- Keep `shineout.modern.min.js.map` for debugging.
+
+The build reports uncompressed bytes, Node's default gzip bytes and the gzip
+size produced by Zopfli at build time. It checks the module interfaces and
+theme values in isolated JavaScript contexts with dynamic code generation
+disabled. It also checks that the precompressed file decompresses to the
+exact JavaScript output. As with the regular UMD, JSS needs permission to
+insert styles into the document.
