@@ -1,7 +1,7 @@
 // Keep similar functions within gzip's sliding window. Compare overlapping
 // eight-character fragments before mangling. Common fragments carry less
 // weight. The fragment size and lookback were measured on the full UMD.
-function arrange(nodes, source) {
+function overlap(nodes, source) {
   const fragmentLength = 8;
   const terms = new Map();
   nodes.forEach(({ start, end }, index) => {
@@ -20,6 +20,11 @@ function arrange(nodes, source) {
     }
   }
 
+  return scores;
+}
+
+function arrange(nodes, source) {
+  const scores = overlap(nodes, source);
   // Approximate DEFLATE's 32 KiB history in source characters before name
   // mangling. The full UMD has many small helpers and a few long components.
   // Limit both distance and work for bundles with many tiny declarations.
@@ -45,6 +50,63 @@ function arrange(nodes, source) {
     left.delete(next);
   }
   return order.map((index) => nodes[index]);
+}
+
+// In the original output, related styles can be hundreds of kilobytes
+// apart. Place a factory for the later object next to the earlier one.
+// Evaluate it only at its original call site: spreads, computed keys and
+// the registration order of styled() can all affect the generated CSS.
+function groupSheets(body, factory, source, t) {
+  // An arrow captures this and arguments but cannot enclose yield or await.
+  if (factory.node.generator || factory.node.async) return;
+  const sheets = [];
+  for (const statement of body) {
+    if (!t.isVariableDeclaration(statement, { kind: 'const' })) continue;
+    for (const decl of statement.declarations) {
+      const { init } = decl;
+      if (
+        t.isCallExpression(init) &&
+        t.isIdentifier(init.callee, { name: 'styled' }) &&
+        t.isObjectExpression(init.arguments[0])
+      ) {
+        sheets.push({ decl, rule: init.arguments[0] });
+      }
+    }
+  }
+  if (sheets.length < 2 || sheets.length > 2048) return;
+
+  const scores = overlap(
+    sheets.map(({ rule }) => rule),
+    source,
+  );
+  const before = new Map();
+  const names = new Set();
+  for (let i = 0; i < sheets.length; i++) {
+    const first = sheets[i];
+    for (let j = i + 1; j < sheets.length; j++) {
+      const next = sheets[j];
+      if (next.anchor || next.rule.start - first.rule.start < 45000) continue;
+      // Weight the shared text by the fraction of both sheets it covers.
+      // The distance and score cutoffs were measured on the full UMD.
+      const shared = scores[i][j];
+      if (!shared || shared * shared < 12 * (scores[i][i] + scores[j][j])) continue;
+      const anchor = first.anchor || first.decl;
+      next.anchor = anchor;
+      if (!before.has(anchor)) before.set(anchor, []);
+      const id = factory.scope.generateUidIdentifier('sheet');
+      names.add(id.name);
+      const helper = t.variableDeclarator(id, t.arrowFunctionExpression([], next.rule));
+      before.get(anchor).push(t.inherits(helper, next.rule));
+      next.decl.init.arguments[0] = t.inherits(t.callExpression(t.cloneNode(id), []), next.rule);
+    }
+  }
+  for (const statement of body) {
+    if (!t.isVariableDeclaration(statement, { kind: 'const' })) continue;
+    statement.declarations = statement.declarations.flatMap((decl) =>
+      before.has(decl) ? [...before.get(decl), decl] : decl,
+    );
+  }
+  return names;
 }
 
 module.exports = function groupFunctions(factory, source, t) {
@@ -130,4 +192,5 @@ module.exports = function groupFunctions(factory, source, t) {
     body.push(statement);
   }
   block.node.body = body;
+  return groupSheets(body, factory, source, t);
 };

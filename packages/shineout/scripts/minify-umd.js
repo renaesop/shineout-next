@@ -23,7 +23,7 @@ function notices(source, comments) {
 // The pinned Terser 5 AST lets us order name allocation without moving
 // declarations or rewriting any references. Terser still handles shadowing,
 // reserved words, closed-over variables and the original source locations.
-async function mangleLocals(code) {
+async function mangleLocals(code, sheetHelpers) {
   const { ast } = await minify(code, {
     ecma: 2020,
     compress: false,
@@ -52,6 +52,19 @@ async function mangleLocals(code) {
       }
       if (node.parent_scope?.parent_scope && Array.isArray(node.argnames)) {
         const factory = !node.parent_scope.parent_scope.parent_scope;
+        if (factory && sheetHelpers?.size) {
+          // These arrows run once at startup. Keep their parentheses to
+          // encourage eager parsing in V8. Let Terser print them so the
+          // generated columns still match the source map.
+          for (const statement of node.body) {
+            if (statement.TYPE !== 'Const') continue;
+            for (const { name, value } of statement.definitions) {
+              if (sheetHelpers.has(name.name) && value?.TYPE === 'Arrow') {
+                value.needs_parens = () => true;
+              }
+            }
+          }
+        }
         // Preserve the early constants in the factory, leaving the last
         // few single-letter names available for heavily used helpers.
         // Keep the remaining bindings in source order for better gzip.
@@ -115,7 +128,7 @@ module.exports = async function minifyUmd(chunk, filename, palettes) {
     plugins: [shareConstants],
   });
   // A second compression pass would inline the strings again.
-  const renamed = await mangleLocals(shared.code);
+  const renamed = await mangleLocals(shared.code, shared.metadata.sheetHelpers);
   const { code, map } = await minify(renamed, {
     ecma: 2020,
     compress: false,

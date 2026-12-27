@@ -97,7 +97,9 @@ module.exports = ({ types: t }) => ({
           path.replaceWith(t.inherits(t.cloneNode(id), path.node));
         }
       }
-      if (!identifiers.has('eval')) groupFunctions(factory, state.file.code, t);
+      if (!identifiers.has('eval')) {
+        state.file.metadata.sheetHelpers = groupFunctions(factory, state.file.code, t);
+      }
       if (declarations.length)
         factory.get('body').unshiftContainer('body', t.variableDeclaration('const', declarations));
       declaration.skip();

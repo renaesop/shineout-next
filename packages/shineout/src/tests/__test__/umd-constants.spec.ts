@@ -328,6 +328,194 @@ it('keeps late parameters distinct from reserved words and captured values', asy
   expect(values[1400]('inner')).toEqual(['inner', 1206, 1399]);
 });
 
+describe('Standalone UMD style order', () => {
+  const gap = '!'.repeat(50000);
+  const shared =
+    "marginLeft: 2, padding: 7, transform: 'translateX(2px)', fontSize: 12, display: 'flex', alignItems: 'center'";
+
+  it('places similar sheets together without reordering reads or registrations', () => {
+    const code = compile(`
+      var Shineout = (function(label) {
+        'use strict';
+        const calls = [];
+        function styled(rule, name) {
+          calls.push(name);
+          return rule;
+        }
+        const record = name => (calls.push(name), name);
+        const _sheet = 'kept', late = 'initial';
+        const left = styled({
+          leftRule: { color: record('left-color'), ${shared} },
+        }, 'left');
+        const separate = styled({
+          otherRule: { fontSize: record('text'), fontFamily: '${gap}' }
+        }, 'other');
+        const mark = record('before-right');
+        const right = styled({
+          rightRule: { color: record('right-color'), ${shared} },
+          [record('key')]: mark,
+          ...{ last: late },
+          first: _sheet, arg: arguments[0], owner: this
+        }, 'right');
+        const again = styled(right, 'again');
+        return { calls, left, right, again, separate };
+      })('arg');
+    `);
+    expect(code.match(/\b(?:leftRule|otherRule|rightRule)\b/g)).toEqual([
+      'rightRule',
+      'leftRule',
+      'otherRule',
+    ]);
+    const lib = evaluate(code);
+    expect(lib.calls).toEqual([
+      'left-color',
+      'left',
+      'text',
+      'other',
+      'before-right',
+      'right-color',
+      'key',
+      'right',
+      'again',
+    ]);
+    expect(lib.right.first).toBe('kept');
+    expect(lib.right.arg).toBe('arg');
+    expect(lib.right.owner).toBeUndefined();
+    expect(Object.keys(lib.right)).toEqual(['rightRule', 'key', 'last', 'first', 'arg', 'owner']);
+    expect(lib.right.key).toBe('before-right');
+    expect(lib.right.last).toBe('initial');
+    expect(lib.again).toBe(lib.right);
+    expect(lib.right.rightRule).not.toBe(lib.left.leftRule);
+  });
+
+  it('only moves distant matches and keeps overlapping groups together', () => {
+    const common = `${shared}, paddingLeft: 18, gridTemplateRows: 'auto 1fr', marginBottom: 1, maxHeight: 30, overflowY: 'auto'`;
+    const different =
+      "position: 'absolute', borderRadius: 5, outline: 'none', flexShrink: 1, whiteSpace: 'nowrap', cursor: 'pointer'";
+    const code = compile(`
+      var Shineout = (function() {
+        'use strict';
+        const calls = [];
+        function styled(rule) { calls.push(Object.keys(rule)[0]); return rule; }
+        function read() { return 14; }
+        const first = styled({ firstRule: read(), ${common} });
+        const near = styled({ nearRule: read(), ${common} });
+        const middle = '${gap}';
+        const both = styled({ bothRule: read(), ${common}, ${different} });
+        const rest = '${gap}';
+        const last = styled({ lastRule: read(), ${different} });
+        const unique = styled({ uniqueRule: read() });
+        const foreign = read({ foreignRule: read(), ${common} });
+        const indirect = styled(Object.freeze({ indirectRule: read(), ${common} }));
+        return calls;
+      })();
+    `);
+    expect(code.match(/\b\w+Rule\b/g)).toEqual([
+      'bothRule',
+      'lastRule',
+      'firstRule',
+      'nearRule',
+      'uniqueRule',
+      'foreignRule',
+      'indirectRule',
+    ]);
+    expect(evaluate(code)).toEqual([
+      'firstRule',
+      'nearRule',
+      'bothRule',
+      'lastRule',
+      'uniqueRule',
+      'indirectRule',
+    ]);
+  });
+
+  it('maps a moved sheet and its call to the original object literal', async () => {
+    const source = `(function(root, factory) {
+    if (typeof define === 'function') define(factory);
+    else root.Shineout = factory();
+  })(globalThis, function() {
+  'use strict';
+  var Shineout = (function() {
+  'use strict';
+  function styled(x) { events.push(x); return x; }
+  function read(x) { events.push(x); return x; }
+  const a = styled({ left: { color: read(1), ${shared} } });
+  const b = styled({ other: { fontFamily: '${gap}' } });
+  const c = styled({ right: { color: read(3), ${shared} } });
+  const otherArrow = () => ({ outside: 17 });
+  return { a, b, c, styled, read, otherArrow, keep: otherArrow, list: () => [a, b, c] };
+})();
+if (globalThis.debug) globalThis.latest = Shineout;
+return Shineout;
+});`;
+    const input = transformSync(source, {
+      sourceMaps: true,
+      sourceFileName: 'rules.js',
+      configFile: false,
+      babelrc: false,
+    });
+    const { code, map } = await minifyUmd(
+      { code: input.code, map: JSON.stringify(input.map) },
+      'out.js',
+    );
+    const trace = new SourceMap(JSON.parse(map));
+    const helper = /([\w$]+)=\(\(\)=>\(\{right:/.exec(code)!;
+    expect(helper).not.toBeNull();
+    expect(code).toContain('=()=>({outside:17})');
+    const call = code.indexOf(helper[1] + '()', helper.index);
+    expect(call).toBeGreaterThan(helper.index);
+    for (const column of [helper.index, code.indexOf('{right:'), call]) {
+      expect(trace.findEntry(0, column)).toMatchObject({
+        originalSource: 'rules.js',
+        originalLine: 11,
+        originalColumn: 19,
+      });
+    }
+  });
+
+  it('keeps await and yield in the original style initializer', async () => {
+    const load = (keyword: string, value: string) =>
+      compile(`
+      var Shineout = (${keyword}() {
+        'use strict';
+        const styled = rule => rule;
+        const read = () => 7;
+        const a = styled({ color: read(), ${shared} });
+        const filler = "${gap}";
+        const b = styled({ color: ${value}, ${shared} });
+        return [b.color, a.color];
+      })();
+    `);
+    await expect(evaluate(load('async function', 'await read()'))).resolves.toEqual([7, 7]);
+    const iterator = evaluate(load('function*', 'yield read()'));
+    expect(iterator.next()).toEqual({ done: false, value: 7 });
+    expect(iterator.next('next')).toEqual({ done: true, value: ['next', 7] });
+  });
+
+  it('preserves the temporal dead zone at each definition and stops when a sheet throws', () => {
+    const code = compile(`
+      var Shineout = (function() {
+        'use strict';
+        function styled(rule) { events.push(rule.value); return rule; }
+        function read() { try { return next; } catch (err) { return err.name; } }
+        const first = styled({ value: read(), ${shared} });
+        const filler = "${gap}";
+        const next = 7;
+        const second = styled({ value: read(), ${shared} });
+        const run = () => { throw new Error('stop'); };
+        const third = styled({ value: run(), ${shared} });
+        const fourth = styled({ value: 9 });
+        return [first, second, third, fourth];
+      })();
+    `);
+    const events: unknown[] = [];
+    expect(() =>
+      runInNewContext(code, { events }, { contextCodeGeneration: { strings: false, wasm: false } }),
+    ).toThrow('stop');
+    expect(events).toEqual(['ReferenceError', 7]);
+  });
+});
+
 describe('Standalone UMD function order', () => {
   it('places related functions together without running initializers or defaults early', () => {
     const code = compile(`
