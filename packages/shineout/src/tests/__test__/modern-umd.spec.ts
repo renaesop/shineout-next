@@ -59,18 +59,14 @@ describe('Modern UMD styles', () => {
     'keeps the %s animation origins and transform fallbacks',
     (name) => {
       const [, rules] = sheets.find(([id]) => id === name)!;
-      expect(rules['@keyframes moveRightTop']).toEqual({
-        '0%': { transformOrigin: 'left top', transform: 'var(--soui-popup-transform) scale(0.5)' },
-        '100%': { transformOrigin: 'left top', transform: 'var(--soui-popup-transform) scale(1)' },
-      });
-      expect(rules['@keyframes moveLeftBottom']).toEqual({
+      expect(rules['@keyframes moveRight']).toEqual({
         '0%': {
-          transformOrigin: 'right bottom',
-          transform: 'var(--soui-popup-transform, rotate(0deg)) scale(0.5)',
+          transformOrigin: 'left center',
+          transform: 'var(--soui-popup-transform) scale(0.5)',
         },
         '100%': {
-          transformOrigin: 'right bottom',
-          transform: 'var(--soui-popup-transform, rotate(0deg)) scale(1)',
+          transformOrigin: 'left center',
+          transform: 'var(--soui-popup-transform) scale(1)',
         },
       });
       expect(rules.wrapperOpen).toMatchObject({
@@ -120,6 +116,163 @@ describe('Modern UMD styles', () => {
     const [, rules] = sheets.find(([id]) => name === id)!;
     return compact.createStyleSheet(rules, options).toString();
   };
+
+  it('uses the corner keyframes only for Popover placements', () => {
+    const [, rules] = sheets.find(([id]) => id === 'popover')!;
+    expect(rules['@keyframes moveRightTop']).toEqual({
+      '0%': { transformOrigin: 'left top', transform: 'var(--soui-popup-transform) scale(0.5)' },
+      '100%': { transformOrigin: 'left top', transform: 'var(--soui-popup-transform) scale(1)' },
+    });
+    expect(rules['@keyframes moveLeftBottom']).toEqual({
+      '0%': {
+        transformOrigin: 'right bottom',
+        transform: 'var(--soui-popup-transform, rotate(0deg)) scale(0.5)',
+      },
+      '100%': {
+        transformOrigin: 'right bottom',
+        transform: 'var(--soui-popup-transform, rotate(0deg)) scale(1)',
+      },
+    });
+    const tooltip = sheet('tooltip');
+    expect(tooltip.match(/@keyframes test-keyframes-\w+/g)).toEqual([
+      '@keyframes test-keyframes-fadeIn',
+      '@keyframes test-keyframes-moveRight',
+      '@keyframes test-keyframes-moveLeft',
+      '@keyframes test-keyframes-moveTop',
+      '@keyframes test-keyframes-moveBottom',
+    ]);
+    expect(sheet('popover')).toContain('test-keyframes-moveRightTop 200ms');
+  });
+
+  it.each([
+    ['checkbox', 'bounce-in-center', '0.2s cubic-bezier(0.22, 0.61, 0.36, 1)'],
+    ['radio', 'bounce-in-center', '0.2s cubic-bezier(0.22, 0.61, 0.36, 1)'],
+    ['datePicker', 'scale-y-top', '0.2s ease-in-out forwards'],
+  ])('emits only the animation used by %s', (name, animation, timing) => {
+    const css = sheet(name);
+    expect(css.match(/@keyframes /g)).toHaveLength(1);
+    expect(css).toContain(`@keyframes test-keyframes-${animation} {`);
+    expect(css).toContain(`animation: test-keyframes-${animation} ${timing};`);
+  });
+
+  it('registers the common sheet before components that import its animations', () => {
+    const order = sheets.map(([name]) => name);
+    expect(order).toContain('common');
+    expect(order.indexOf('common')).toBeLessThan(order.indexOf('carousel'));
+  });
+
+  it('keeps carousel transitions and the full public animation collection', () => {
+    const css = sheet('carousel');
+    const styles = require('@sheinx/shineout-style');
+    expect(styles.commonStyle).toHaveProperty('highlight.color');
+    expect(typeof styles.useCommonStyle).toBe('function');
+    expect(styles).not.toHaveProperty('bounceAnimation');
+    expect(styles).not.toHaveProperty('scaleYAnimation');
+    expect(styles).not.toHaveProperty('carouselAnimations');
+    const { animations } = styles;
+    expect(Object.keys(animations)).toHaveLength(12);
+    expect(animations['@keyframes bounce-in-center']['100%'].transform).toBe(
+      'translate(-50%, -50%) scale(1)',
+    );
+    expect(animations['@keyframes scale-y-top']['0%'].transform).toBe(
+      'translateY(-100%) scaleY(0)',
+    );
+    expect(css.match(/@keyframes /g)).toHaveLength(10);
+    for (const name of [
+      'r2c',
+      'c2r',
+      'l2c',
+      'c2l',
+      't2c',
+      'c2t',
+      'b2c',
+      'c2b',
+      'fade-in',
+      'fade-out',
+    ]) {
+      expect(css).toContain(`@keyframes test-keyframes-${name} {`);
+      expect(css).toContain(`animation: test-keyframes-${name} 0.4s ease-in-out;`);
+    }
+  });
+
+  it('positions both Spin circles from their shared wrapper and animates the SVGs', () => {
+    const css = sheet('spin');
+    expect(css).toMatch(
+      /\.test-fadingCircle \.test-item:nth-child\(12\) \{\s*transform: rotateZ\(330deg\);/,
+    );
+    expect(css).toMatch(
+      /\.test-fadingCircle \.test-item:nth-child\(12\) svg \{\s*animation-delay: -0.1s;/,
+    );
+    expect(css).toMatch(
+      /\.test-fadingCircle svg \{[^}]*animation: test-keyframes-fading-circle 1.2s infinite ease-in-out both;/,
+    );
+    expect(css).toMatch(
+      /\.test-scaleCircle svg \{[^}]*animation: test-keyframes-scale-circle 1.2s infinite ease-in-out both;/,
+    );
+    expect(css).not.toContain('.test-scaleCircle .test-item');
+    expect(css).not.toContain('keyframesScale');
+  });
+
+  it.each([
+    ['menu', ['wrapperCollapse', '&$wrapperLight', '$menuRoot > $itemActive > $itemContent']],
+    ['tabs', ['headerWrapper', '$tab']],
+    ['tree', ['line', '&$sizeLarge', '']],
+    ['spin', ['wave', '& $item', ':last-child']],
+  ] as const)('omits ignored nested declarations from %s', (name, path) => {
+    const [, rules] = sheets.find(([id]) => id === name)!;
+    expect(rules).toHaveProperty(path[0]);
+    expect(rules).not.toHaveProperty([...path]);
+  });
+
+  it('keeps size-specific tab tokens and the legacy radius fallback', () => {
+    const [, rules] = sheets.find(([id]) => id === 'tabs')!;
+    expect(rules.small).toMatchObject({
+      '& $headerWrapper $prev svg, & $headerWrapper $next svg, & $collapsible svg': {
+        width: 'var(--soui-tabs-small-arrow-font-size,var(--soui-font-12,12px))',
+      },
+      '& $lineInner': {
+        borderRadius:
+          'var(--soui-tabs-small-tab-inner-border-radius, var(--soui-tabs-tab-inner-border-radius, var(--soui-tabs-tab-border-radius,var(--soui-radius-default,4px))))',
+      },
+    });
+    const outerRadius =
+      'var(--soui-tabs-large-tab-border-radius, var(--soui-tabs-tab-border-radius,var(--soui-radius-default,4px)))';
+    expect(rules.large).toMatchObject({
+      '& $fillInner': {
+        borderRadius:
+          'var(--soui-tabs-large-tab-inner-border-radius, var(--soui-tabs-tab-inner-border-radius, var(--soui-tabs-tab-border-radius,var(--soui-radius-default,4px))))',
+      },
+      '& $headerWrapper': {
+        '&[data-soui-shape="fill"] $header $tab:first-child': {
+          '&[dir=ltr]': { borderRadius: `${outerRadius} 0 0 ${outerRadius}` },
+        },
+      },
+      '& $headerWrapper[data-soui-shape="fill"] $header $tab': {
+        '&:first-child': {
+          '@supports (margin-inline-start: 1px)': {
+            paddingInlineStart: 'var(--soui-tabs-large-fill-padding-x,var(--soui-spacing-4,4px))',
+          },
+          '@supports not (margin-inline-start: 1px)': {
+            paddingLeft: 'var(--soui-tabs-large-fill-padding-x,var(--soui-spacing-4,4px))',
+          },
+        },
+      },
+      '& $headerWrapper[data-soui-shape="card"] $header $tab': {
+        '&[data-soui-state="active"]': {
+          fontSize: 'var(--soui-tabs-large-card-checked-font-size,var(--soui-font-16,16px))',
+        },
+      },
+      '& $headerWrapper[data-soui-shape="line"] $header $tab': {
+        padding:
+          'var(--soui-tabs-large-line-padding-top,var(--soui-spacing-8,8px)) var(--soui-tabs-large-line-padding-x,var(--soui-spacing-12,12px)) var(--soui-tabs-large-line-padding-bottom,var(--soui-spacing-8,8px))',
+      },
+      '& $headerWrapper[data-soui-shape="dash"] $header $tab': {
+        '&[data-soui-state="active"]': {
+          fontSize: 'var(--soui-tabs-large-dash-active-font-size,var(--soui-font-16,16px))',
+        },
+      },
+    });
+  });
 
   it('limits the column hover background to enabled Select options', () => {
     expect(sheet('select')).toMatch(

@@ -18,7 +18,8 @@ export function popupAnimation(direction: string, end: ';' | '' = ';') {
   return `$fadeIn 200ms ease, $move${direction} 200ms cubic-bezier(0.22, 0.61, 0.36, 1)${end}`;
 }
 
-export const tooltipAnimation = {
+// Tooltip matches direction prefixes. Only Popover distinguishes corner placements.
+const axisAnimations = {
   '@keyframes fadeIn': {
     '0%': {
       opacity: 0,
@@ -28,15 +29,19 @@ export const tooltipAnimation = {
     },
   },
   '@keyframes moveRight': move('left center', 'var(--soui-popup-transform)'),
+  '@keyframes moveLeft': move('right center'),
+  '@keyframes moveTop': move('center bottom'),
+  '@keyframes moveBottom': move('center top'),
+};
+
+export const tooltipAnimation = {
+  ...axisAnimations,
   '@keyframes moveRightTop': move('left top', 'var(--soui-popup-transform)'),
   '@keyframes moveRightBottom': move('left bottom', 'var(--soui-popup-transform)'),
-  '@keyframes moveLeft': move('right center'),
   '@keyframes moveLeftTop': move('right top'),
   '@keyframes moveLeftBottom': move('right bottom'),
-  '@keyframes moveTop': move('center bottom'),
   '@keyframes moveTopLeft': move('left bottom'),
   '@keyframes moveTopRight': move('right bottom'),
-  '@keyframes moveBottom': move('center top'),
   '@keyframes moveBottomLeft': move('left top'),
   '@keyframes moveBottomRight': move('right top'),
 };
@@ -49,7 +54,7 @@ function tooltipColors(backgroundColor: string, color: string) {
 
 const tooltipStyle: JsStyles<keyof TooltipClasses> = {
   rootClass: {},
-  ...tooltipAnimation,
+  ...axisAnimations,
   wrapper: {
     display: 'none',
     cursor: 'pointer',
