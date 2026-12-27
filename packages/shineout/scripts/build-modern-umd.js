@@ -152,6 +152,28 @@ async function build() {
         include: /\/jss\/src\/Jss\.js$/,
         'process.env.VERSION': JSON.stringify(jssVersion),
       }),
+      // These ES2015 built-ins are already required by the modern bundle.
+      // Match complete probes in the two comparison modules only. Keep their
+      // cross-realm, custom tag and DOM checks, which depend on the input.
+      // Leave the first Promise probe intact. Rollup attaches the license
+      // notice to that declaration and drops it with the unused binding.
+      replace({
+        include: [/\/deep-eql\/index\.js$/, /\/type-detect\/type-detect\.js$/],
+        preventAssignment: true,
+        "typeof WeakMap === 'function'": 'true',
+        "typeof Symbol !== 'undefined'": 'true',
+        "typeof Symbol.iterator !== 'undefined'": 'true',
+        "typeof Symbol.toStringTag !== 'undefined'": 'true',
+        "typeof Set !== 'undefined'": 'true',
+        "typeof Map !== 'undefined'": 'true',
+        "typeof WeakMap !== 'undefined'": 'true',
+        "typeof WeakSet !== 'undefined'": 'true',
+        "typeof DataView !== 'undefined'": 'true',
+        "typeof Set.prototype.entries === 'function'": 'true',
+        "typeof Map.prototype.entries === 'function'": 'true',
+        "typeof Array.prototype[Symbol.iterator] === 'function'": 'true',
+        "typeof String.prototype[Symbol.iterator] === 'function'": 'true',
+      }),
       // ES2020 provides globalThis, including in environments that disallow eval.
       replace({
         preventAssignment: true,

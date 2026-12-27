@@ -27,6 +27,15 @@ function checkModernUmd(source) {
   const script = new vm.Script(source, { filename: 'shineout.modern.min.js' });
   assert.ok(!/\b(?:eval|Function)\s*\(/.test(source), 'Unexpected dynamic code execution');
 
+  for (const name of ['type-detect', 'deep-eql']) {
+    const notice = new RegExp(
+      name + /\s+\* Copyright\(c\) 2013 Jake Luer[^\n]*\s+\* MIT Licensed/.source,
+      'i',
+    );
+    assert.ok(notice.test(source), 'Missing notice for ' + name);
+  }
+  assert.ok(!source.includes('chai/deep-eql__'), 'Unexpected legacy WeakMap fallback');
+
   // A bundled React 18 JSX runtime reads this private field at startup.
   assert.ok(!source.includes('ReactCurrentOwner'), 'JSX must use the supplied React instance');
 
@@ -73,6 +82,21 @@ function checkModernUmd(source) {
     assert.equal(lib.utils.isJson(' [true, -2.3e+5]'), true);
     assert.equal(lib.utils.isJson('{"invalid":}'), false);
     assert.equal(lib.utils.isJson(0), false);
+    // Exercise deep comparison with values from the host realm.
+    const left = { entries: new Map([['key', new Set([1, 2])]]) };
+    const right = { entries: new Map([['key', new Set([2, 1])]]) };
+    left.self = left;
+    right.self = right;
+    Object.freeze(left);
+    Object.freeze(right);
+    const same = (a, b) => lib.utils.shallowEqual({ data: a }, { data: b }, { deep: 'data' });
+    assert.equal(same(left, right), true);
+    right.entries.get('key').delete(1);
+    assert.equal(same(left, right), false);
+    assert.equal(same([-0], [0]), false);
+    const tagged = (tag) => Object.assign([], { [Symbol.toStringTag]: tag });
+    assert.equal(same(tagged('Alpha'), tagged('Beta')), false);
+    assert.equal(same(new Uint8Array([1, 2]), new Uint8Array([1, 3])), false);
     assert.deepEqual(Reflect.ownKeys(lib.TYPE), [...components, Symbol.toStringTag]);
     const types = components.map((name) => {
       const entry = lib.TYPE[name];
