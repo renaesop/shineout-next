@@ -121,6 +121,12 @@ describe('Modern UMD styles', () => {
     return compact.createStyleSheet(rules, options).toString();
   };
 
+  it('limits the column hover background to enabled Select options', () => {
+    expect(sheet('select')).toMatch(
+      /\.test-columnsOption:not\(\[data-disabled\]\):hover \{[^}]*background: var\(--soui-select-option-hover-background-color,var\(--soui-neutral-fill-2,#F4F5F8\)\);/,
+    );
+  });
+
   it('preserves custom scrollbar widths when reserving the table header and footer gutters', () => {
     const css = sheet('table');
     expect(css).toMatch(

@@ -434,14 +434,10 @@ const selectStyle: JsStyles<SelectClassType> = {
     height: '100%',
     display: 'flex',
     alignItems: 'center',
-    // '$pickerLarge &': {
-    //   paddingLeft: token.selectLargeColumnPadding,
-    //   paddingRight: token.selectLargeColumnPadding,
-    // },
     '& $columnsCheckbox': {
       marginRight: 0,
     },
-    '&:not($optionDisabled):hover': {
+    '&:not([data-disabled]):hover': {
       background: token.selectOptionHoverBackgroundColor,
       borderRadius: token.selectOptionInnerBorderRadius,
     },
