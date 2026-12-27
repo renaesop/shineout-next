@@ -17,7 +17,10 @@ module.exports = ({ types: t }) => ({
       const identifiers = new Set();
       const uses = new Map();
       const record = (value, path) => {
-        if (!/^[a-zA-Z0-9_%.-]{4,}$/.test(value)) return;
+        // Even "li" and "div" include quotes at every use. A short property
+        // such as .get would cost brackets instead, so keep it static.
+        if (!/^[a-zA-Z0-9_%.-]{2,}$/.test(value)) return;
+        if (value.length < 4 && !path.isStringLiteral()) return;
         if (
           value === '__proto__' ||
           value === 'constructor' ||

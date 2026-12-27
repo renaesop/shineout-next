@@ -78,6 +78,21 @@ describe('Standalone UMD constants', () => {
     });
   });
 
+  it('shares short string values without turning short method names into computed reads', () => {
+    const code = compile(`
+      var Shineout = (function() {
+        const tags = [${Array(20).fill('"li", "div"').join(',')}];
+        const props = { li: 1 };
+        return (data) => [tags[0], tags[39], props.li, ${Array(20).fill('data.div()').join(',')}];
+      })();
+    `);
+    expect(code.match(/"li"/g)).toHaveLength(1);
+    expect(code.match(/"div"/g)).toHaveLength(1);
+    expect(code).toMatch(/\bli: 1/);
+    expect(code.match(/data\.div\(\)/g)).toHaveLength(20);
+    expect(evaluate(code)({ div: () => 7 })).toEqual(['li', 'div', 1, ...Array(20).fill(7)]);
+  });
+
   it('declares the most used constants first without reordering any reads', () => {
     const code = compile(`
       var Shineout = (function() {
