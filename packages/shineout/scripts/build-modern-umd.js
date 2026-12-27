@@ -86,7 +86,11 @@ async function build() {
     },
     plugins: [
       sources,
-      replace({ preventAssignment: true, 'process.env.NODE_ENV': JSON.stringify('production') }),
+      replace({
+        preventAssignment: true,
+        'process.env.NODE_ENV': JSON.stringify('production'),
+        __SHINEOUT_STANDALONE__: 'true',
+      }),
       // ES2020 provides globalThis, including in environments that disallow eval.
       replace({
         preventAssignment: true,

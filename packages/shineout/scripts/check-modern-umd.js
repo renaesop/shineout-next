@@ -26,6 +26,9 @@ function checkModernUmd(source) {
   const script = new vm.Script(source, { filename: 'shineout.modern.min.js' });
   assert.ok(!/\b(?:eval|Function)\s*\(/.test(source), 'Unexpected dynamic code execution');
 
+  // Rollup cannot identify a computed import until after constant folding.
+  assert.doesNotMatch(source, /\bimport\s*\(/, 'Unexpected dynamic module import');
+
   for (const mode of ['global', 'amd', 'commonjs', 'exports']) {
     const requests = [];
     const load = (name) => {
