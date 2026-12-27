@@ -1,6 +1,6 @@
 import { tokenToVars } from '..';
 import { setConfig, getConfig } from '../../config';
-import Tokens, { CommonTokenMap, ComponentTokenMap, useToken } from '../..';
+import Tokens, { CommonTokenMap, ComponentTokenMap, DarkTokens, useToken } from '../..';
 import { createVariables } from '../variables';
 
 describe('theme runtime', () => {
@@ -50,6 +50,19 @@ describe('theme runtime', () => {
     expect(Tokens.tagMagentaFillBackgroundColor).toBe(
       'var(--soui-tag-magenta-fill-background-color,var(--soui-magenta-6,#D84293))',
     );
+  });
+
+  test('resolves disabled tree backgrounds and keeps the dark tree selection override', () => {
+    expect(ComponentTokenMap.treeContentDisabledBackgroundColor).toBe('Transparent');
+    expect(ComponentTokenMap.treeSelectContentDisabledBackgroundColor).toBe('Transparent');
+    expect(Tokens.treeContentDisabledBackgroundColor).toBe(
+      'var(--soui-tree-content-disabled-background-color,var(--soui-transparent,transparent))',
+    );
+    expect(Tokens.treeSelectContentDisabledBackgroundColor).toBe(
+      'var(--soui-tree-select-content-disabled-background-color,var(--soui-transparent,transparent))',
+    );
+    expect(DarkTokens).not.toHaveProperty('treeContentDisabledBackgroundColor');
+    expect(DarkTokens.treeSelectContentDisabledBackgroundColor).toBe('Neutral-fill-2');
   });
 
   test('overrides preserve named colors and use the current prefix', () => {
