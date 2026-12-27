@@ -309,6 +309,30 @@ describe('Standalone UMD function order', () => {
     expect(lib.unrelated([1, 2])).toEqual([2, 1]);
   });
 
+  it('prefers a nearby match once a long function separates related declarations', () => {
+    const compileWithGap = (n: number) =>
+      compile(`
+      var Shineout = (function () {
+        'use strict';
+        function first(row) { return row.account.balance + row.account.tax + row.account.credit + row.account.adjustment + row.account.discount + row.fees.adjustment + row.fees.amount; }
+        const bridge = row => [row.account.balance + row.account.tax + row.account.credit + row.account.adjustment + row.account.discount, row.finalTotalValue, "${'x'.repeat(
+          n,
+        )}"];
+        const nearby = item => item.finalTotalValue + 1;
+        const fees = data => data.fees.adjustment + data.fees.amount;
+        return { first, bridge, fees, nearby };
+      })();
+    `);
+    const short = compileWithGap(100);
+    const long = compileWithGap(70000);
+    const names = /\b(?:first|bridge|nearby|fees)(?=\s*[=(])/g;
+    expect(short.match(names)).toEqual(['first', 'bridge', 'fees', 'nearby']);
+    expect(long.match(names)).toEqual(['first', 'bridge', 'nearby', 'fees']);
+    const lib = evaluate(long);
+    expect(lib.fees({ fees: { adjustment: 3, amount: 8 } })).toBe(11);
+    expect(lib.nearby({ finalTotalValue: 14 })).toBe(15);
+  });
+
   it('keeps early reads in the temporal dead zone through cycles and hoisted functions', () => {
     const code = compile(`
       var Shineout = (function () {

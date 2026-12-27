@@ -1,11 +1,12 @@
 // Keep similar functions within gzip's sliding window. Compare overlapping
-// seven-character fragments before mangling. Common fragments carry less
+// eight-character fragments before mangling. Common fragments carry less
 // weight. The fragment size and lookback were measured on the full UMD.
 function arrange(nodes, source) {
+  const fragmentLength = 8;
   const terms = new Map();
   nodes.forEach(({ start, end }, index) => {
-    for (let pos = start; pos + 7 <= end; pos++) {
-      const key = source.slice(pos, pos + 7);
+    for (let pos = start; pos + fragmentLength <= end; pos++) {
+      const key = source.slice(pos, pos + fragmentLength);
       if (!terms.has(key)) terms.set(key, []);
       const group = terms.get(key);
       if (group[group.length - 1] !== index) group.push(index);
@@ -19,23 +20,26 @@ function arrange(nodes, source) {
     }
   }
 
-  // Greedily prefer overlap with recent functions, normalized by their
-  // combined weight. Break ties by the original declaration order.
+  // Approximate DEFLATE's 32 KiB history in source characters before name
+  // mangling. The full UMD has many small helpers and a few long components.
+  // Limit both distance and work for bundles with many tiny declarations.
+  const windowSize = 60000;
   const left = new Set(nodes.keys());
   const order = [];
+  const weights = new Float64Array(nodes.length);
   while (left.size) {
+    weights.fill(0);
+    let remaining = windowSize;
+    for (let d = 1; d <= Math.min(128, order.length) && remaining > 0; d++) {
+      const j = order[order.length - d];
+      for (const i of left) {
+        weights[i] += (remaining * scores[i][j]) / (scores[i][i] + scores[j][j] || 1);
+      }
+      remaining -= nodes[j].end - nodes[j].start;
+    }
     let next = left.values().next().value;
-    let best = 0;
     for (const i of left) {
-      let score = 0;
-      for (let d = 1; d <= Math.min(12, order.length); d++) {
-        const j = order[order.length - d];
-        score += scores[i][j] / (scores[i][i] + scores[j][j] || 1) / d;
-      }
-      if (score > best) {
-        next = i;
-        best = score;
-      }
+      if (weights[i] > weights[next]) next = i;
     }
     order.push(next);
     left.delete(next);
