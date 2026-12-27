@@ -137,7 +137,11 @@ export const selectBorderToken: Token = {
   largePaddingX: token.selectLargePaddingX,
 };
 
-export default <T extends string>(name: T, token: Token = {} as any) => {
+export default <T extends string>(
+  name: T,
+  token: Token = {} as any,
+  { focus = true } = {},
+) => {
   const radius = getSizeBorderRadius(token.borderRadius);
 
   // 输入组（separate）里首尾元素的圆角。
@@ -326,18 +330,17 @@ export default <T extends string>(name: T, token: Token = {} as any) => {
           backgroundColor: token.errorHoverBackgroundColor,
         }
       },
-      [`&:not($${name}Disabled)$${name}Focus`]: {
-        boxShadow: `0 0 0 2px ${token.errorFocusShadow}`,
-        borderColor: token.errorFocusBorderColor,
-        background: token.errorFocusBackgroundColor,
-        '&:hover': {
+      ...(focus && {
+        [`&:not($${name}Disabled)$${name}Focus`]: {
+          boxShadow: `0 0 0 2px ${token.errorFocusShadow}`,
           borderColor: token.errorFocusBorderColor,
           background: token.errorFocusBackgroundColor,
-        }
-        // '[data-soui-role="input-group-separate"]&': {
-        //   boxShadow: 'none',
-        // }
-      },
+          '&:hover': {
+            borderColor: token.errorFocusBorderColor,
+            background: token.errorFocusBackgroundColor,
+          },
+        },
+      }),
     } as CSSProperties,
     [`${name}Disabled`]: {
       color: token.disabledFontColor,

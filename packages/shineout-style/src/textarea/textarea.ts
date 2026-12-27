@@ -9,12 +9,10 @@ const { wrapper, ...resetWrapper } = inputBorder;
 
 const input: JsStyles<keyof TextareaClasses> = {
   rootClass: {},
-  ...inputBorder,
   wrapper: {
     display: 'inline-flex',
     flexDirection: 'column',
     width: '100%',
-    boxSizing: 'border-box',
     position: 'relative',
     flexWrap: 'wrap',
     minHeight: `calc(${token.lineHeightDynamic} + ${token.inputPaddingY} * 2)`,
@@ -41,7 +39,6 @@ const input: JsStyles<keyof TextareaClasses> = {
     fontSize: 'inherit',
     fontFamily: 'inherit',
     outline: 'none',
-    backgroundColor: 'transparent',
     resize: 'none',
     boxSizing: 'border-box',
     // why: 为了让滚动条的轨道不遮盖右上角和右下角的圆角; 注: chrome >= 121才支持scrollbar-color

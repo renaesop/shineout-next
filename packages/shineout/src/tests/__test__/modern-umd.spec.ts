@@ -116,6 +116,105 @@ describe('Modern UMD styles', () => {
     });
   });
 
+  const sheet = (name: string) => {
+    const [, rules] = sheets.find(([id]) => name === id)!;
+    return compact.createStyleSheet(rules, options).toString();
+  };
+
+  it('preserves custom scrollbar widths when reserving the table header and footer gutters', () => {
+    const css = sheet('table');
+    expect(css).toMatch(
+      /\.test-scrollY\.test-headWrapper, \.test-scrollY\.test-footWrapper \{[^}]*overflow: hidden scroll;/,
+    );
+    // A non-auto scrollbar-color overrides ::-webkit-scrollbar sizing in Chromium.
+    expect(css).not.toContain('scrollbar-color:');
+    expect(css).toMatch(
+      /\.test-scrollY\.test-overlayScrollbar\.test-headWrapper, \.test-scrollY\.test-overlayScrollbar\.test-footWrapper \{[^}]*overflow: hidden;/,
+    );
+    expect(css).toMatch(
+      /\.test-scrollY\.test-footWrapper::-webkit-scrollbar \{[^}]*background: transparent;/,
+    );
+  });
+
+  it('keeps the fill tab padding with only the fill background', () => {
+    const blocks = sheet('tabs').match(
+      /^ *\.test-headerWrapper\[data-soui-shape="fill"\] \.test-header \.test-tab \{[^}]+\}/gm,
+    );
+    const css = blocks?.join('\n') || '';
+    expect(css).toContain('padding: var(--soui-tabs-fill-padding-y,var(--soui-spacing-3,3px)) 0;');
+    expect(css).toContain(
+      'background: var(--soui-tabs-fill-background-color,var(--soui-neutral-fill-2,#F4F5F8));',
+    );
+    expect(css.match(/background:/g)).toHaveLength(1);
+  });
+
+  it('uses the upload error text token as a color', () => {
+    expect(sheet('upload')).toMatch(
+      /\.test-imageResultTip \{[^}]*\scolor: var\(--soui-upload-image-result-error-font-color,var\(--soui-danger-6,#EB4242\)\);/,
+    );
+  });
+
+  it('keeps error and hover selectors only for states supported by each field', () => {
+    const area = sheet('editableArea');
+    expect(area).toContain('.test-wrapperError:not(.test-wrapperDisabled):hover');
+    expect(area).not.toContain('wrapperFocus');
+    const input = sheet('input');
+    expect(input).toContain('.test-wrapperError:not(.test-wrapperDisabled).test-wrapperFocus');
+    expect(input).toContain('.test-groupError:not(.test-groupDisabled).test-groupFocus');
+    expect(input).toContain('.test-wrapperPaddingBox');
+    const [, rules] = sheets.find(([id]) => id === 'input')!;
+    expect(Object.keys(rules).filter((key) => key.startsWith('group'))).toEqual([
+      'group',
+      'groupSeparate',
+      'groupSmall',
+      'groupLarge',
+      'groupFocus',
+      'groupError',
+      'groupDisabled',
+    ]);
+  });
+
+  it.each(['input', 'textarea'])(
+    'keeps the %s field transparent with one background declaration',
+    (name) => {
+      const [, rules] = sheets.find(([id]) => id === name)!;
+      expect(rules[name]).toHaveProperty('background', 'transparent');
+      expect(rules[name]).not.toHaveProperty('backgroundColor');
+      expect(rules.wrapper).toHaveProperty('boxSizing', 'border-box');
+    },
+  );
+
+  it('uses the outline separator on secondary buttons and preserves its position', () => {
+    const css = sheet('button-group');
+    const rule = css.match(/\.soui-button-secondary::before \{[^}]+\}/g);
+    const separator = rule?.find((item) => item.includes('transition: none;'));
+    expect(separator).toContain(
+      'background: var(--soui-button-splitline-outline-background-color,var(--soui-neutral-border-2,#CCCFD7));',
+    );
+    expect(separator).toContain('top: var(--button-before-line-top, calc(25% + 1px));');
+    expect(css).toContain(
+      'background: var(--soui-button-splitline-full-background-color,var(--soui-neutral-fill-1,#FFFFFF));',
+    );
+  });
+
+  it('keeps opacity keyframes without numeric transforms', () => {
+    const [, rules] = sheets.find(([id]) => id === 'form-item')!;
+    expect(rules['@keyframes appear']).toEqual({
+      '25%': { opacity: 0.5 },
+      '50%': { opacity: 1 },
+      '75%': { opacity: 0.5 },
+    });
+  });
+
+  it('omits invalid badge animation and icon smoothing declarations', () => {
+    const badge = sheet('badge');
+    expect(badge).toContain('animationProgressing');
+    expect(badge).not.toContain('animation-direction: 0.3');
+    const icon = sheet('icon');
+    expect(icon).toContain('font-style: normal;');
+    expect(icon).not.toMatch(/\s(?:webkit|moz-osx)-font-smoothing:/);
+  });
+
   it('handles CSS units, custom properties, invalid values and nested rules', () => {
     const css = compact
       .createStyleSheet(

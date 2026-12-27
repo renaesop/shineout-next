@@ -226,7 +226,6 @@ const getHeaderStyle = () => {
 
     '&[data-soui-shape="fill"] $header': {
       '& $tab': {
-        background: Token.tabsBackgroundColor,
         padding: `${Token.tabsFillPaddingY} 0`,
       },
       '& $tab:first-child': {

@@ -4,7 +4,8 @@ import token from '@sheinx/theme';
 import { EditableAreaClasses } from '@sheinx/base';
 
 export type EditableAreaClassType = keyof EditableAreaClasses;
-const inputBorder = border('wrapper', inputBorderToken);
+// EditableArea has no wrapperFocus class. Its popup owns focus.
+const inputBorder = border('wrapper', inputBorderToken, { focus: false });
 
 const { wrapper, wrapperNoBorder, wrapperFocus: _noFocus, ...resetWrapper } = inputBorder;
 

@@ -8,7 +8,9 @@ const inputBorder = border('wrapper', inputBorderToken);
 const groupBorder = border('group', inputBorderToken);
 const { wrapper, ...resetWrapper } = inputBorder;
 
-const { group, groupSmall, groupLarge, ...resetGroup } = groupBorder;
+// Group children use their own padding and titles. Only these group states
+// are applied by Input.Group.
+const { group, groupSmall, groupLarge, groupFocus, groupError, groupDisabled } = groupBorder;
 
 // 兼容老用户：small / large 的圆角在用户没有单独配置时回退到 inputBorderRadius，详见 getSizeBorderRadius
 const sizeRadius = getSizeBorderRadius(token.inputBorderRadius);
@@ -74,7 +76,6 @@ const input: JsStyles<keyof InputClasses> = {
   wrapper: {
     display: 'inline-flex',
     width: '100%',
-    boxSizing: 'border-box',
     alignItems: 'center',
     position: 'relative',
     ...wrapper,
@@ -103,7 +104,6 @@ const input: JsStyles<keyof InputClasses> = {
     color: 'inherit',
     fontSize: 'inherit',
     outline: 'none',
-    backgroundColor: 'transparent',
     boxSizing: 'border-box',
     fontWeight: 'inherit',
     '$wrapper:not($wrapperDisabled) &::placeholder': {
@@ -185,7 +185,6 @@ const input: JsStyles<keyof InputClasses> = {
   group: {
     ...group,
     display: 'flex',
-    boxSizing: 'border-box',
     alignItems: 'stretch',
     padding: '0',
     '& > i, & > span': {
@@ -211,7 +210,9 @@ const input: JsStyles<keyof InputClasses> = {
     ...groupLarge,
     ...groupSpace(token.inputLargePaddingX, sizeRadius.large),
   },
-  ...resetGroup,
+  groupFocus,
+  groupError,
+  groupDisabled,
   numberStep: {
     display: 'flex',
     alignSelf: 'stretch',

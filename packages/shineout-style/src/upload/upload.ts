@@ -331,7 +331,7 @@ const uploadStyle: JsStyles<UploadClassType> = {
     boxShadow: '0 0 0 1px rgba(255,77,80,.1), 0 2px 8px rgba(0,0,0,.15)',
     backgroundColor: token.uploadImageResultTipBackgroundColor,
     fontSize: token.uploadImageResultTipFontSize,
-    fontColor: token.uploadImageResultErrorFontColor,
+    color: token.uploadImageResultErrorFontColor,
     '&::before': {
       position: 'absolute',
       bottom: '100%',
