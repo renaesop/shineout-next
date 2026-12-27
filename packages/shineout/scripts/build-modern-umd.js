@@ -102,7 +102,7 @@ const sources = {
         ],
         '@babel/preset-typescript',
       ],
-      plugins: [require('./babel-optimize-icons')],
+      plugins: [require('./babel-optimize-icons'), require('./babel-theme-palettes')],
     });
     // Append the import after TypeScript's unused-import pass so source map
     // positions are unchanged and Rollup can remove unused bindings.

@@ -34,3 +34,12 @@ styles, run `pnpm exec jest --runInBand modern-umd.spec.ts` from the workspace
 root. The test checks the emitted CSS and class names against the regular preset
 for each built-in sheet. Check new browser-specific properties in the target
 browsers as well.
+
+The modern build shares a function across Button or Tag color variants whose
+ordered properties and shade rules match. Other variants keep their literal
+values and original positions. Only private intermediate maps use a null
+prototype. The theme entry builds CSS variables in component order. Rollup
+can omit the merged raw aliases when the named export is unused.
+For shared properties the source map points to the first matching
+variant. After editing the palette transform, run
+`pnpm exec jest --runInBand theme-palettes.spec.ts` and rebuild the modern UMD.

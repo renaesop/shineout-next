@@ -1,6 +1,6 @@
 import { Tokens as TokenType } from './token/type';
 import CommonTokenMap, { CommonToken } from './token/token';
-import { toVariables, getTokenValue } from './token/variables';
+import { createVariables } from './token/variables';
 import DarkTokens from './token/dark';
 import setToken from './utils/token-setter';
 import { setConfig } from './config';
@@ -202,7 +202,9 @@ export type ThemeTokens = AlertTokens &
   TreeSelectTokens &
   UploadTokens;
 
-const ComponentTokenMap: ThemeTokens = {
+// Keep raw aliases available to consumers of the named export. Builds using
+// only the CSS variables can skip constructing this intermediate object.
+const ComponentTokenMap: ThemeTokens = /* @__PURE__ */ (() => ({
   ...Alert,
   ...Avatar,
   ...Badge,
@@ -252,12 +254,60 @@ const ComponentTokenMap: ThemeTokens = {
   ...Tree,
   ...TreeSelect,
   ...Upload,
-};
+}))();
 
-const Tokens: ThemeTokens = {
-  ...CommonTokenMap,
-  ...toVariables(ComponentTokenMap, getTokenValue),
-};
+const componentGroups: Partial<ThemeTokens>[] = [
+  Alert,
+  Avatar,
+  Badge,
+  Breadcrumb,
+  Button,
+  Card,
+  CardGroup,
+  Carousel,
+  Cascader,
+  Checkbox,
+  Collapse,
+  Common,
+  DatePicker,
+  Descriptions,
+  Divider,
+  Dropdown,
+  EditableArea,
+  Empty,
+  Form,
+  Icon,
+  Image,
+  Input,
+  Link,
+  List,
+  Menu,
+  Message,
+  Modal,
+  Pagination,
+  Popover,
+  Progress,
+  Radio,
+  Rate,
+  Segmented,
+  Select,
+  Skeleton,
+  Slider,
+  Spin,
+  Steps,
+  Sticky,
+  Switch,
+  Table,
+  Tabs,
+  Tag,
+  Textarea,
+  Tooltip,
+  Transfer,
+  Tree,
+  TreeSelect,
+  Upload,
+];
+const Tokens: ThemeTokens = createVariables(CommonTokenMap, componentGroups);
 
 export type { TokenType };
 export * from './hooks';

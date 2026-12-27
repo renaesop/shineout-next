@@ -72,6 +72,11 @@ function checkModernUmd(source) {
     for (const name of components) assert.ok(lib[name], `Missing component: ${name}`);
     assert.ok(Object.keys(lib.Tokens).length >= 2539);
     assert.ok(Object.keys(lib.DarkTokens).length >= 398);
+    const objectPrototype = vm.runInContext('Object.prototype', context);
+    for (const tokens of [lib.Tokens, lib.DarkTokens, lib.useToken().token]) {
+      assert.equal(Object.getPrototypeOf(tokens), objectPrototype);
+      assert.ok(!Object.hasOwn(tokens, '__proto__'));
+    }
     assert.equal(
       lib.Tokens.buttonPrimaryBackgroundColor,
       'var(--soui-button-primary-background-color,var(--soui-brand-6,#197AFA))',
@@ -80,6 +85,20 @@ function checkModernUmd(source) {
       lib.useToken().token.backgroundPopup,
       'var(--soui-background-popup,var(--soui-neutral-fill-1,#FFFFFF))',
     );
+    assert.equal(
+      lib.Tokens.buttonWarningOutlineSplitHoverBackgroundColor,
+      'var(--soui-button-warning-outline-split-hover-background-color,var(--soui-warning-4,#f9aa61))',
+    );
+    assert.equal(
+      lib.Tokens.tagMagentaFillBackgroundColor,
+      'var(--soui-tag-magenta-fill-background-color,var(--soui-magenta-6,#D84293))',
+    );
+    assert.equal(
+      lib.Tokens.tagWarningFillIconFontColor,
+      'var(--soui-tag-warning-fill-icon-font-color,var(--soui-warning-6,#F56C0A))',
+    );
+    assert.equal(lib.DarkTokens.tagPurpleDisabledFontColor, 'Purple-4');
+    assert.equal(lib.DarkTokens.tagOrangeDisabledFontColor, 'Orange-3');
     assert.equal(lib.Tokens['Brand-6'], '#197AFA');
     assert.equal(lib.DarkTokens['Neutral-fill-1'], '#262626');
     assert.equal(lib.utils.number.sub(0.1, 0.2), 0.3);
