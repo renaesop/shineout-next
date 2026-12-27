@@ -11,6 +11,7 @@ const { rollup } = require('rollup');
 const minifyUmd = require('./minify-umd');
 const checkModernUmd = require('./check-modern-umd');
 const hookImports = require('./babel-hook-imports');
+const utilityImports = require('./umd-utilities');
 
 const packages = path.resolve(__dirname, '../..');
 const file = path.resolve(__dirname, '../dist/dist/shineout.modern.min.js');
@@ -147,6 +148,7 @@ async function build() {
       report(warning);
     },
     plugins: [
+      utilityImports(packages),
       sources,
       replace({
         preventAssignment: true,

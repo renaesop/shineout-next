@@ -68,6 +68,11 @@ function checkModernUmd(source) {
     const lib = context.module?.exports || context.exports?.Shineout || context.Shineout;
     assert.equal(lib.default.version, require('../../../package.json').version);
     assert.deepEqual(Object.keys(lib).sort(), [...components, ...helpers].sort());
+    assert.equal(lib.utils.hash('🌿中文'), 's6x6t9');
+    assert.equal(lib.utils.hash(42), '1a6');
+    assert.equal(lib.utils.isJson(' [true, -2.3e+5]'), true);
+    assert.equal(lib.utils.isJson('{"invalid":}'), false);
+    assert.equal(lib.utils.isJson(0), false);
     assert.deepEqual(Reflect.ownKeys(lib.TYPE), [...components, Symbol.toStringTag]);
     const types = components.map((name) => {
       const entry = lib.TYPE[name];
