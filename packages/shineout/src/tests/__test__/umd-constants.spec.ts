@@ -93,6 +93,32 @@ describe('Standalone UMD constants', () => {
     expect(evaluate(code)({ div: () => 7 })).toEqual(['li', 'div', 1, ...Array(20).fill(7)]);
   });
 
+  it('shares long names across distant reads while leaving a dense group of reads alone', () => {
+    const gap = ' '.repeat(60000);
+    const code = compile(`
+      var Shineout = (function() {
+        return data => [
+          ${Array(4)
+            .fill('data.longCaption, data.longCaption, data.longCaption')
+            .join(',' + gap)}
+          , ${Array(12).fill('data.nearCaption').join(',')}
+        ];
+      })();
+    `);
+    expect(code.match(/"longCaption"/g)).toHaveLength(1);
+    expect(code.match(/data\.nearCaption/g)).toHaveLength(12);
+    let count = 0;
+    const read = evaluate(code);
+    expect(
+      read({
+        get longCaption() {
+          return ++count;
+        },
+        nearCaption: 'near',
+      }),
+    ).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, ...Array(12).fill('near')]);
+  });
+
   it('declares the most used constants first without reordering any reads', () => {
     const code = compile(`
       var Shineout = (function() {
@@ -536,6 +562,84 @@ describe('Standalone UMD local names', () => {
     // The first three fields follow arguments and data, ahead of hotValue.
     expect(code).toContain('field0:t,field1:n,field2:r,field3:a');
     expect(code).toContain('hotValue:o');
+  });
+
+  it('shares short names between early and frequently used factory bindings', async () => {
+    const fields = Array.from({ length: 64 }, (_, i) => 'field' + i).join(',');
+    const { code } = await bundle(`
+      (function(root, factory) {
+        if (typeof define === 'function') define(factory);
+        else root.Shineout = factory(root.host);
+      })(globalThis, function(host) {
+        'use strict';
+        var Shineout = (function(exports, host) {
+          const { ${fields}, hotValue } = host;
+          exports.read = () => [[${fields}], [${Array(60).fill('hotValue').join(',')}]];
+          return exports;
+        })({}, host);
+        return Shineout;
+      });
+    `);
+    const seen: string[] = [];
+    const host = {
+      get hotValue() {
+        seen.push('hot');
+        return 77;
+      },
+      get field0() {
+        seen.push('first');
+        return 41;
+      },
+      get field63() {
+        seen.push('last');
+        return 73;
+      },
+    };
+    const lib = runInNewContext(
+      code + '\nShineout;',
+      { host },
+      { contextCodeGeneration: { strings: false, wasm: false } },
+    );
+    const [values, hot] = lib.read();
+    expect(seen).toEqual(['first', 'last', 'hot']);
+    expect(values[0]).toBe(41);
+    expect(values[63]).toBe(73);
+    expect(hot).toEqual(Array(60).fill(77));
+    expect(code).toContain('field0:n,field1:r,field2:o,field3:a');
+    expect(code).toContain('field40:G');
+    expect(code).toMatch(/hotValue:[a-zA-Z$_]\}/);
+  });
+
+  it('maps each shared property read to the original name and column', async () => {
+    const pair = 'data.longCaption,\ndata.longCaption';
+    const gap = ',\n"' + 'a'.repeat(51000) + '",\n';
+    const code = [
+      'var Shineout = (function(exports) {',
+      'exports.read = data => [',
+      Array(4).fill(pair).join(gap),
+      ']; return exports; })({});',
+    ].join('\n');
+    const map = JSON.stringify({
+      version: 3,
+      sources: ['props.ts'],
+      sourcesContent: [code],
+      names: [],
+      // Each pair maps data at column 0 and longCaption at column 5.
+      // The following spacer or closing line starts at column 0 again.
+      mappings: 'AAAA;AACA' + ';AACA,KAAK;AACL,KAAK;AACL'.repeat(4),
+    });
+    const output: { code: string; map: string } = await minifyUmd({ code, map }, 'output.js');
+    const source = new SourceMap(JSON.parse(output.map));
+    const reads = Array.from(output.code.matchAll(/\[[\w$]+\]/g), (hit) => hit.index! + 1);
+    expect(reads).toHaveLength(8);
+    [2, 3, 5, 6, 8, 9, 11, 12].forEach((line, i) => {
+      expect(source.findEntry(0, reads[i])).toMatchObject({
+        originalSource: 'props.ts',
+        originalLine: line,
+        originalColumn: 5,
+        name: 'longCaption',
+      });
+    });
   });
 
   it('matches source text by path after dropping an unused middle file', async () => {

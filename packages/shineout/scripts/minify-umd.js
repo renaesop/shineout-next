@@ -50,15 +50,20 @@ async function mangleLocals(code) {
       if (Array.isArray(node.argnames)) {
         for (const arg of node.argnames) protect(arg, node.variables);
       }
-      // Leave the UMD wrapper and Rollup factory alone. Their constant
-      // names are already prioritized across the whole bundle.
-      if (node.parent_scope?.parent_scope?.parent_scope && Array.isArray(node.argnames)) {
-        // A common prefix gives similar functions the same short names.
-        // Five initial bindings gave the smallest gzip in full builds.
-        const keep = Math.max(5, node.argnames.length);
+      if (node.parent_scope?.parent_scope && Array.isArray(node.argnames)) {
+        const factory = !node.parent_scope.parent_scope.parent_scope;
+        // Preserve the early constants in the factory, leaving the last
+        // few single-letter names available for heavily used helpers.
+        // Keep the remaining bindings in source order for better gzip.
+        // The prefix sizes and reference cutoff come from full builds.
+        const keep = Math.max(factory ? 50 : 5, node.argnames.length);
         if (node.variables.size > keep + 1) {
           const locals = [...node.variables.values()].slice(keep);
-          locals.sort((a, b) => b.references.length - a.references.length);
+          const score = (local) => {
+            const count = local.references.length;
+            return factory && count < 50 ? 0 : count;
+          };
+          locals.sort((a, b) => score(b) - score(a));
           for (const local of locals) node.variables.delete(local.name);
           for (const local of locals) node.variables.set(local.name, local);
         }

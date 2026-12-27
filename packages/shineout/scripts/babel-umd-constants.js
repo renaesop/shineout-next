@@ -1,6 +1,19 @@
 const groupFunctions = require('./umd-functions');
 const { singleCount } = require('./umd-identifiers');
 
+// Distant repetitions can fall outside gzip's 32 KiB history. Estimate
+// that distance in source characters before mangling. The thresholds were
+// measured on the complete bundle, including the cost of declaring a name.
+function worthSharing([value, paths]) {
+  if (paths.length >= 18) return true;
+  if (value.length < 7 || paths.length < 8) return false;
+  let groups = 1;
+  for (let i = 1; i < paths.length; i++) {
+    if (paths[i].node.start - paths[i - 1].node.start > 50000) groups++;
+  }
+  return groups >= 4;
+}
+
 // Run between compression and name mangling, when the surviving strings and
 // the Rollup IIFE are known. References point directly to string constants.
 module.exports = ({ types: t }) => ({
@@ -57,9 +70,7 @@ module.exports = ({ types: t }) => ({
       let index = 0;
       // Keep only profitable strings. Terser assigns short names in declaration
       // order, so give the most frequently referenced constants priority.
-      const frequent = [...uses]
-        .filter(([, paths]) => paths.length >= 18)
-        .sort((a, b) => b[1].length - a[1].length);
+      const frequent = [...uses].filter(worthSharing).sort((a, b) => b[1].length - a[1].length);
       // Each factory parameter also takes a short name. Within the remaining
       // single-character slots, favour constants used in fewer functions.
       // Terser can then reuse the first letters for more local bindings.
