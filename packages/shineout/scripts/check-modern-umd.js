@@ -104,6 +104,27 @@ function checkModernUmd(source) {
     assert.equal(lib.utils.number.sub(0.1, 0.2), 0.3);
     assert.equal(lib.utils.objects.deepGet({ rows: [{ id: 2 }] }, 'rows[0].id'), 2);
 
+    // Exercise the bundled date plugins through the public entry point.
+    const date = (type, format, value) =>
+      renderToString(
+        React.createElement(lib.DatePicker, {
+          type,
+          format,
+          timeZone: '+00',
+          value,
+          startOfWeek: 1,
+        }),
+      );
+    assert.match(
+      date('date', 'MMMM Do YYYY', Date.UTC(2024, 1, 29, 12)),
+      /value="February 29th 2024"/,
+    );
+    assert.match(date('quarter', 'YYYY [Q]Q', '2024 Q3'), /value="2024 Q3"/);
+    assert.match(
+      date('date', 'GGGG-WW gggg-ww', Date.UTC(2021, 0, 3, 12)),
+      /value="2020-53 2020-53"/,
+    );
+
     const sort = renderToString(lib.icons.SortAsc);
     assert.match(sort, /viewBox="0 0 8 5"/);
     assert.match(sort, /<path [^>]*d="m\.657 3\.872 2\.983-3\.68c/);

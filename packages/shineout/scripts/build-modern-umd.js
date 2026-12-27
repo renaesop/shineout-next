@@ -19,6 +19,7 @@ const staticPreset = path.join(__dirname, 'static-jss-preset.js');
 const staticReactJss = path.join(__dirname, 'static-react-jss.js');
 const styleHook = require.resolve('react-jss/src/createUseStyles');
 const jssEntry = require.resolve('react-jss/src/jss');
+const dateUtils = path.join(packages, 'hooks/src/components/use-datepicker/util.ts');
 const styleEntry = path.join(packages, 'shineout-style/src/jss-style/index.tsx');
 
 // Use the pinned JSS modules before legacy transforms expand classes and
@@ -41,6 +42,13 @@ const palettes = new Map();
 const sources = {
   name: 'shineout-sources',
   resolveId(id, importer) {
+    // Resolve the core, locale and plugins together from hooks' installed
+    // Day.js. Its ES modules share one locale and avoid nested UMD wrappers.
+    if (importer === dateUtils && (id === 'dayjs' || id.startsWith('dayjs/'))) {
+      return require.resolve(id.replace(/^dayjs/, 'dayjs/esm'), {
+        paths: [path.dirname(importer)],
+      });
+    }
     if (id === 'react-jss' && importer === styleEntry) return staticReactJss;
     if (id === 'theming' && importer === styleHook) {
       return '\0theme-context';
