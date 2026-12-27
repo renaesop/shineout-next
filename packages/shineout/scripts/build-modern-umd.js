@@ -10,6 +10,7 @@ const replace = require('@rollup/plugin-replace');
 const { rollup } = require('rollup');
 const { minify } = require('terser');
 const checkModernUmd = require('./check-modern-umd');
+const hookImports = require('./babel-hook-imports');
 
 const packages = path.resolve(__dirname, '../..');
 const file = path.resolve(__dirname, '../dist/dist/shineout.modern.min.js');
@@ -102,7 +103,7 @@ const sources = {
         ],
         '@babel/preset-typescript',
       ],
-      plugins: [require('./babel-optimize-icons'), require('./babel-theme-palettes')],
+      plugins: [require('./babel-optimize-icons'), require('./babel-theme-palettes'), hookImports],
     });
     // Append the import after TypeScript's unused-import pass so source map
     // positions are unchanged and Rollup can remove unused bindings.
@@ -177,6 +178,7 @@ async function build() {
     assert.deepEqual(chunk.imports.slice().sort(), ['react', 'react-dom']);
     assert.deepEqual(chunk.dynamicImports, []);
     assert.ok(chunk.modules['\0jsx-runtime'], 'Expected the external React element factory');
+    hookImports.checkNamespace(chunk.modules, path.join(packages, 'hooks/src/utils/index.ts'));
     assert.ok(chunk.modules[styleHook], 'Expected the react-jss style hook');
     assert.ok(chunk.modules['\0theme-context'], 'Expected the standalone theme context');
     assert.ok(chunk.modules[staticPreset], 'Expected the static JSS preset');

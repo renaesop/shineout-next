@@ -7,9 +7,7 @@ import weekYear from 'dayjs/plugin/weekYear';
 import weekOfYear from 'dayjs/plugin/weekOfYear';
 import customParseFormat from 'dayjs/plugin/customParseFormat';
 import enLocale from 'dayjs/locale/en';
-import { util } from '@sheinx/hooks';
-
-const { devUseWarning } = util;
+import { devUseWarning } from '../../utils/warning';
 
 export type DateTimeType = Date | number | string | undefined;
 export type Mode =

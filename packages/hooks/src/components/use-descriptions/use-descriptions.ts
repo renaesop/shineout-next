@@ -1,11 +1,8 @@
 import { useState, useEffect, useRef } from 'react';
 import type { BaseDescriptionsProps, DescriptionsItemProps } from './use-descriptions.type';
-import { util, ResponsiveObserve } from '../..';
-import type { Breakpoint, ScreenMap } from '../..';
-
-const { isObject, isNumber, isArray } = util;
-
-const responsiveArray: Breakpoint[] = ['xxxl', 'xxl', 'xl', 'lg', 'md', 'sm', 'xs'];
+import { isObject, isNumber, isArray } from '../../utils/is';
+import ResponsiveObserve, { responsiveArray } from '../../utils/dom/responsiveObserve';
+import type { Breakpoint, ScreenMap } from '../../utils/dom/responsiveObserve.type';
 
 const getLengthByRow = (arr: DescriptionsItemProps[]) =>
   isArray(arr) ? arr.reduce((prev, now) => prev + (now.span || 1), 0) : 0;

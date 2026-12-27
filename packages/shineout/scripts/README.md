@@ -43,3 +43,9 @@ can omit the merged raw aliases when the named export is unused.
 For shared properties the source map points to the first matching
 variant. After editing the palette transform, run
 `pnpm exec jest --runInBand theme-palettes.spec.ts` and rebuild the modern UMD.
+
+The hooks utility entry only re-exports symbols. Destructuring its namespace
+can make Rollup create an extra frozen object. The modern build turns simple
+top-level const bindings into individual property reads and checks that the
+namespace stays out of the bundle. Keep the public `utils` export separate.
+Use `pnpm exec jest --runInBand hook-imports.spec.ts` to test the transform.
