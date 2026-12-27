@@ -198,6 +198,36 @@ function checkModernUmd(source) {
     assert.doesNotMatch(disabled.html, /alpha-|beta-|off-|soui-button-primary/);
     assert.equal(disabled.css, '');
 
+    // A provider can supply a custom engine, including plugins that assign
+    // class names on attachment. The server must register one sheet eagerly.
+    const custom = new lib.SheetsRegistry();
+    const events = [];
+    const jss = {
+      createStyleSheet(rules, options) {
+        events.push('create');
+        assert.ok(Object.hasOwn(rules, 'primary'));
+        assert.equal(options.link, false);
+        assert.equal(options.meta, 'button, Unthemed');
+        assert.equal(options.classNamePrefix, 'sample-button-');
+        assert.equal(typeof options.generateId, 'function');
+        assert.ok(Number.isSafeInteger(options.index) && options.index < 0);
+        return {
+          options,
+          classes: { button: 'custom-base' },
+          attach() {
+            events.push('attach');
+            this.classes.primary = 'custom-primary';
+          },
+        };
+      },
+    };
+    const provider = { registry: custom, isSSR: true, classNamePrefix: 'sample-', jss };
+    const pair = renderToString(React.createElement(lib.JssProvider, provider, button, button));
+    assert.deepEqual(events, ['create', 'attach']);
+    assert.equal(custom.registry.length, 1);
+    assert.equal(pair.match(/custom-primary/g)?.length, 2);
+    assert.equal(pair.match(/custom-base/g)?.length, 2);
+
     const tableRegistry = new lib.SheetsRegistry();
     const table = React.createElement(lib.Table, {
       keygen: 'id',

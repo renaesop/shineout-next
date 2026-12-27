@@ -51,9 +51,6 @@ const sources = {
       });
     }
     if (id === 'react-jss' && importer === styleEntry) return staticReactJss;
-    if (id === 'theming' && importer === styleHook) {
-      return '\0theme-context';
-    }
     if (jssSources.has(id)) return jssSources.get(id);
     if (id === 'jss-preset-default' && importer === jssEntry) {
       return staticPreset;
@@ -62,11 +59,6 @@ const sources = {
     return workspace.get(id);
   },
   load(id) {
-    // Built-in styles are static objects. Only the default context is imported
-    // by createUseStyles, so the unused theme HOCs can stay out of this bundle.
-    if (id === '\0theme-context') {
-      return 'import { createContext } from "react"; export const ThemeContext = createContext();';
-    }
     // Use the host's element factory, including its own key, ref and default
     // prop handling. A bundled JSX runtime depends on a specific React version.
     if (id === '\0jsx-runtime') {
@@ -192,8 +184,8 @@ async function build() {
     assert.deepEqual(chunk.dynamicImports, []);
     assert.ok(chunk.modules['\0jsx-runtime'], 'Expected the external React element factory');
     hookImports.checkNamespace(chunk.modules, path.join(packages, 'hooks/src/utils/index.ts'));
-    assert.ok(chunk.modules[styleHook], 'Expected the react-jss style hook');
-    assert.ok(chunk.modules['\0theme-context'], 'Expected the standalone theme context');
+    assert.ok(chunk.modules[staticReactJss], 'Expected the static style hook');
+    assert.ok(!chunk.modules[styleHook], 'Unexpected dynamic react-jss hook');
     assert.ok(chunk.modules[staticPreset], 'Expected the static JSS preset');
     const { code, map } = await minifyUmd(chunk, filename, palettes);
     checkModernUmd(code);

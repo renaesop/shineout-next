@@ -28,12 +28,16 @@ disabled. It also checks that the precompressed file decompresses to the
 exact JavaScript output. As with the regular UMD, JSS needs permission to
 insert styles into the document.
 
-The modern bundle uses a smaller default JSS preset for the library's static
-rules. A JSS instance passed to `JssProvider` keeps its own plugins. When adding
-styles, run `pnpm exec jest --runInBand modern-umd.spec.ts` from the workspace
-root. The test checks the emitted CSS and class names against the regular preset
-for each built-in sheet. Check new browser-specific properties in the target
-browsers as well.
+The modern bundle uses a smaller default JSS preset and a private hook for
+the library's static rules. Within each provider, consumers of a component
+share its sheet. The hook registers styles during server rendering. On the
+client it detaches a sheet when its last consumer unmounts, unless the
+`keepStyleSheet` setting keeps the sheet mounted. A JSS instance passed to
+`JssProvider` keeps its own plugins. When adding styles, run
+`pnpm exec jest --runInBand modern-umd.spec.ts static-react-jss.spec.tsx`
+from the workspace root. The tests cover provider changes and check that each
+built-in sheet is static and matches the regular preset's CSS and class names.
+Check new browser-specific properties in the target browsers as well.
 
 The modern build shares a function across Button or Tag color variants whose
 ordered properties and shade rules match. Other variants keep their literal
