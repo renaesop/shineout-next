@@ -27,6 +27,9 @@ function checkModernUmd(source) {
   const script = new vm.Script(source, { filename: 'shineout.modern.min.js' });
   assert.ok(!/\b(?:eval|Function)\s*\(/.test(source), 'Unexpected dynamic code execution');
 
+  // A bundled React 18 JSX runtime reads this private field at startup.
+  assert.ok(!source.includes('ReactCurrentOwner'), 'JSX must use the supplied React instance');
+
   // Rollup cannot identify a computed import until after constant folding.
   assert.doesNotMatch(source, /\bimport\s*\(/, 'Unexpected dynamic module import');
 
@@ -37,7 +40,17 @@ function checkModernUmd(source) {
       return peers[name];
     };
     const context = { console, crypto: webcrypto };
-    if (mode === 'global') Object.assign(context, { React, ReactDOM });
+    let createdButton = false;
+    if (mode === 'global') {
+      context.ReactDOM = ReactDOM;
+      context.React = {
+        ...React,
+        createElement(type, ...args) {
+          if (type === 'button') createdButton = true;
+          return React.createElement(type, ...args);
+        },
+      };
+    }
     if (mode === 'commonjs') {
       context.module = { exports: {} };
       context.exports = context.module.exports;
@@ -72,11 +85,21 @@ function checkModernUmd(source) {
     assert.equal(lib.utils.number.sub(0.1, 0.2), 0.3);
     assert.equal(lib.utils.objects.deepGet({ rows: [{ id: 2 }] }, 'rows[0].id'), 2);
 
+    const sort = renderToString(lib.icons.SortAsc);
+    assert.match(sort, /viewBox="0 0 8 5"/);
+    assert.match(sort, /<path [^>]*d="m\.657 3\.872 2\.983-3\.68c/);
+    const empty = renderToString(lib.icons.EmptyNoData);
+    assert.match(empty, /viewBox="0 0 100 75"/);
+    assert.equal((empty.match(/<path /g) || []).length, 18);
+    assert.doesNotMatch(empty, /NaN|Infinity/);
+
     const registry = new lib.SheetsRegistry();
+    createdButton = false;
     const button = React.createElement(lib.Button, { type: 'primary' }, 'Continue');
     const html = renderToString(
       React.createElement(lib.JssProvider, { registry, isSSR: true }, button),
     );
+    if (mode === 'global') assert.ok(createdButton, 'Button must use the host React.createElement');
     assert.match(html, /soui-button-primary/);
     assert.match(html, />Continue</);
     const css = registry.toString();

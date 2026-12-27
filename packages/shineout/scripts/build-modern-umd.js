@@ -47,8 +47,7 @@ const sources = {
     if (id === 'jss-preset-default' && importer === jssEntry) {
       return staticPreset;
     }
-    if (id === 'shineout-runtime') return { id: 'react', external: true };
-    if (id === 'shineout-runtime/jsx-runtime') return '\0jsx-runtime';
+    if (id === 'shineout-runtime') return '\0jsx-runtime';
     return workspace.get(id);
   },
   load(id) {
@@ -57,9 +56,10 @@ const sources = {
     if (id === '\0theme-context') {
       return 'import { createContext } from "react"; export const ThemeContext = createContext();';
     }
-    // Bind the JSX helpers once. React's runtime stays in the bundle.
+    // Use the host's element factory, including its own key, ref and default
+    // prop handling. A bundled JSX runtime depends on a specific React version.
     if (id === '\0jsx-runtime') {
-      return 'import runtime from "react/jsx-runtime"; export const { jsx, jsxs, Fragment } = runtime;';
+      return 'import * as React from "react"; export const { createElement, Fragment } = React;';
     }
   },
   async transform(code, id) {
@@ -68,6 +68,14 @@ const sources = {
         id.split(path.sep).join('/'),
       );
     if (!vendor && (!id.startsWith(packages + path.sep) || !/\.tsx?$/.test(id))) return;
+    const jsx = !vendor && id.endsWith('.tsx');
+    if (jsx) {
+      assert.doesNotMatch(
+        code,
+        /__shineout(CreateElement|Fragment)\b/,
+        'Reserved JSX binding in ' + id,
+      );
+    }
     const result = await transformAsync(code, {
       filename: id,
       assumptions: vendor ? { setPublicClassFields: true } : {},
@@ -86,14 +94,22 @@ const sources = {
         ],
         [
           '@babel/preset-react',
-          vendor
-            ? { runtime: 'classic', useSpread: true }
-            : { runtime: 'automatic', importSource: 'shineout-runtime' },
+          {
+            runtime: 'classic',
+            useSpread: true,
+            ...(jsx && { pragma: '__shineoutCreateElement', pragmaFrag: '__shineoutFragment' }),
+          },
         ],
         '@babel/preset-typescript',
       ],
       plugins: [require('./babel-optimize-icons')],
     });
+    // Append the import after TypeScript's unused-import pass so source map
+    // positions are unchanged and Rollup can remove unused bindings.
+    if (jsx) {
+      result.code +=
+        '\nimport { createElement as __shineoutCreateElement, Fragment as __shineoutFragment } from "shineout-runtime";';
+    }
     return { code: result.code, map: result.map };
   },
 };
@@ -160,6 +176,7 @@ async function build() {
     const [chunk] = chunks;
     assert.deepEqual(chunk.imports.slice().sort(), ['react', 'react-dom']);
     assert.deepEqual(chunk.dynamicImports, []);
+    assert.ok(chunk.modules['\0jsx-runtime'], 'Expected the external React element factory');
     assert.ok(chunk.modules[styleHook], 'Expected the react-jss style hook');
     assert.ok(chunk.modules['\0theme-context'], 'Expected the standalone theme context');
     assert.ok(chunk.modules[staticPreset], 'Expected the static JSS preset');

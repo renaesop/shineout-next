@@ -6,7 +6,10 @@ If you also run `pnpm run build:pkg`, run it first because it cleans the output 
 The modern build targets Chrome and Edge 80, Firefox 83 and Safari 14. It keeps all
 components, both themes and the built-in icons. It uses the existing `Shineout`
 global, AMD and CommonJS interfaces. React and ReactDOM are the only external
-modules. The regular build keeps its existing browser targets.
+modules. JSX calls the supplied React instance's `createElement` and uses its
+`Fragment`. This avoids embedding a version-specific React JSX runtime. For
+imperative overlays, the supplied ReactDOM must provide either `createRoot` or
+the legacy `render` API. The regular build keeps its existing browser targets.
 
 The command writes the following files to `packages/shineout/dist/dist/`.
 

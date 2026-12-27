@@ -26,7 +26,10 @@ module.exports = () => ({
                   makeArcs: false,
                   straightCurves: false,
                   convertToQ: false,
-                  curveSmoothShorthands: false,
+                  // Repeated relative deltas compress better across similar
+                  // icons. Keep cubic curves, including the SVG shorthand.
+                  utilizeAbsolute: false,
+                  curveSmoothShorthands: true,
                   applyTransforms: false,
                 },
               },
