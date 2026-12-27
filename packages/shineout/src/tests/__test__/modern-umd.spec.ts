@@ -24,6 +24,37 @@ const options = {
 };
 
 describe('Modern UMD styles', () => {
+  it.each([
+    [
+      'select',
+      '0 var(--soui-select-result-text-padding-x,var(--soui-spacing-4,4px))',
+      -99999,
+      '& $optionInner:not($optionDisabled):not($optionActive):hover',
+    ],
+    [
+      'treeSelect',
+      '0 var(--soui-tree-select-result-text-padding-x,var(--soui-spacing-4,4px))',
+      0,
+      '& $optionInner:hover',
+    ],
+    [
+      'cascader',
+      '0 var(--soui-cascader-result-text-padding-x,var(--soui-spacing-4,4px))',
+      0,
+      '& $optionInner:hover',
+    ],
+  ] as const)(
+    'preserves %s token names, input placement and hover exceptions',
+    (name, padding, left, selector) => {
+      const [, rules] = sheets.find(([id]) => id === name)!;
+      expect(rules.resultTextPadding).toMatchObject({ padding });
+      expect(rules.inputMirror).toMatchObject({ left, top: left, visibility: 'hidden' });
+      expect(Object.keys(rules.controlMouse)).toEqual([selector]);
+      expect(rules.resultTextWrapper).toHaveProperty('& > input');
+      expect(rules.multipleResultWrapper).toMatchObject({ flexWrap: 'wrap' });
+    },
+  );
+
   it('handles CSS units, custom properties, invalid values and nested rules', () => {
     const css = compact
       .createStyleSheet(

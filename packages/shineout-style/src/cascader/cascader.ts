@@ -1,3 +1,4 @@
+import { resultInput, resultStyles, tagStyles } from '../select/result-styles';
 import token, { getTokenName } from '@sheinx/theme';
 import { JsStyles } from '../jss-style';
 import border, { selectBorderToken } from '../input/input-border';
@@ -152,115 +153,11 @@ const cascaderStyle: JsStyles<CascaderClassType> = {
   resultItemActive: {
     color: token.cascaderResultItemCheckedColor,
   },
-  resultTextWrapper: {
-    display: 'flex',
-    flex: '1',
-    minWidth: 0,
-    textAlign: 'left',
-
-    '& > input': {
-      marginTop: 2,
-      marginBottom: 2,
-      color: 'inherit',
-      padding: 0,
-      border: 0,
-      outline: 0,
-      fontSize: 'inherit',
-      lineHeight: token.lineHeightDynamic,
-      backgroundColor: 'transparent',
-      minWidth: 12,
-      maxWidth: '100%',
-      // flex: 1,
-      width: 12,
-      overflow: 'hidden',
-      whiteSpace: 'nowrap',
-      textOverflow: 'ellipsis',
-      '&::placeholder': {
-        color: token.inputPlaceholderColor,
-      },
-    },
-  },
+  ...resultInput('cascader'),
   multipleResultWrapper: {
     flexWrap: 'wrap',
   },
-  resultAlignLeft: {
-    '& $resultTextWrapper': {
-      textAlign: 'left',
-    },
-  },
-  resultAlignRight: {
-    '& $resultTextWrapper': {
-      textAlign: 'right',
-    },
-  },
-  resultAlignCenter: {
-    '& $resultTextWrapper': {
-      textAlign: 'center',
-    },
-  },
-  resultText: {
-    lineHeight: token.lineHeightDynamic,
-    position: 'relative',
-    flex: '1',
-    minWidth: 0,
-    '&::before': {
-      content: '""',
-      display: 'inline-block',
-    },
-  },
-  resultTextPadding: {
-    position: 'absolute',
-    padding: `0 ${token.cascaderResultTextPaddingX}`,
-    left: `calc(-1 * ${token.cascaderResultTextPaddingX})`,
-    right: `calc(-1 * ${token.cascaderResultTextPaddingX})`,
-    top: '0',
-    bottom: '0',
-    borderRadius: token.cascaderResultTextBorderRadius,
-    '& > input': {
-      color: 'inherit',
-      padding: '0',
-      border: '0',
-      outline: '0',
-      fontSize: 'inherit',
-      lineHeight: token.lineHeightDynamic,
-      backgroundColor: 'transparent',
-      width: '100%',
-      '&::placeholder': {
-        color: token.inputPlaceholderColor,
-      },
-    },
-  },
-  resultTextActive: {
-    '& $resultTextPadding': {
-      backgroundColor: token.cascaderResultTextActiveBackgroundColor,
-    },
-  },
-  resultTextDisabled: {
-    color: token.inputDisabledFontColor,
-    cursor: 'not-allowed',
-    '& input::placeholder': {
-      color: token.inputDisabledPlaceholderColor,
-    },
-  },
-  compressedWrapper: {
-    width: 0,
-    overflow: 'hidden',
-  },
-  compressedBoundWrapper: {
-    overflow: 'auto',
-  },
-  controlMouse: {
-    '& $optionInner:hover': {
-      backgroundColor: token.cascaderOptionHoverBackgroundColor,
-    },
-  },
-  controlKeyboard: {
-    '& $optionHover': {
-      '& $optionInner': {
-        backgroundColor: token.cascaderOptionHoverBackgroundColor,
-      },
-    },
-  },
+  ...resultStyles('cascader'),
   placeholder: {
     color: token.inputPlaceholderColor,
     lineHeight: token.lineHeightDynamic,
@@ -398,37 +295,7 @@ const cascaderStyle: JsStyles<CascaderClassType> = {
       marginRight: 0,
     },
   },
-  tagOnly: {
-    flexShrink: 1,
-    minWidth: 42,
-  },
-  space: {
-    marginTop: token.cascaderPlaceholderMarginY,
-    marginBottom: token.cascaderPlaceholderMarginY,
-  },
-  inputPlaceholder: {
-    pointerEvents: 'none',
-    opacity: 0.5,
-    inset: 0,
-    position: 'absolute',
-    padding: `${token.selectOptionInnerPaddingY} ${token.selectOptionInnerPaddingX}`,
-  },
-  inputMirror: {
-    position: 'absolute',
-    left: 0,
-    top: 0,
-    visibility: 'hidden',
-  },
-  moreWrapper: {
-    width: 'max-content',
-    maxWidth: 400,
-    maxHeight: 160,
-    overflow: 'auto',
-    padding: `${token.cascaderMorePaddingY} ${token.cascaderMorePaddingX}`,
-    '& $tag': {
-      maxWidth: 'none',
-    },
-  },
+  ...tagStyles('cascader'),
   virtualList: {
     margin: 0,
     padding: 0,
