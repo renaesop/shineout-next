@@ -143,7 +143,7 @@ it('waits for the table measurement and keeps the empty table horizontally scrol
 it('keeps virtualization when a resized table still has overflowing content', () => {
   const wrapperRef = createRef<HTMLDivElement>();
   const tableRef = { current: document.createElement('div') };
-  let rootHeight = 300;
+  let rootHeight = 240;
   Object.defineProperties(tableRef.current, {
     offsetParent: { value: document.body },
     clientHeight: { get: () => rootHeight },
@@ -163,20 +163,24 @@ it('keeps virtualization when a resized table still has overflowing content', ()
   const view = render(table(1000));
   const scroller = wrapperRef.current!;
   Object.defineProperties(scroller, {
-    clientHeight: { value: 240 },
-    scrollHeight: { value: 1000 },
+    clientHeight: { get: () => rootHeight },
+    scrollHeight: { value: 2000 },
   });
   Object.defineProperties(scroller.firstElementChild!, {
     offsetParent: { value: scroller },
     clientHeight: { value: 240 },
-    scrollHeight: { value: 500 },
+    scrollHeight: { get: () => rootHeight },
   });
   view.rerender(table(1100));
   expect((scroller.lastElementChild as HTMLElement).style.paddingTop).toBe('860px');
-  rootHeight = 350;
+  scroller.scrollTop = 1730;
+  rootHeight = 270;
   view.rerender(table(1200));
   expect(setFakeVirtual).not.toHaveBeenCalled();
-  rootHeight = 550;
+  // With an unconstrained parent, the spacer grows the scrolling element
+  // to the full content height before the resize observer catches up.
+  scroller.scrollTop = 0;
+  rootHeight = 1300;
   view.rerender(table(1300));
   expect(setFakeVirtual).toHaveBeenCalledWith(true);
   view.unmount();

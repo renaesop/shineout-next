@@ -1,4 +1,4 @@
-import React, { useLayoutEffect, useEffect, useRef } from 'react';
+import React, { useEffect, useRef } from 'react';
 import type { ViewportProps } from './use-viewport';
 import { spacerStyle, useViewport } from './use-viewport';
 
@@ -14,7 +14,6 @@ const Scroll = (props: ScrollProps) => {
   const { containerRef, scrollRef, height, measuredHeight, scroller, container } =
     useViewport(props);
   const { current: context } = useRef({
-    lastTableHeight: 0,
     prevTableHeight: 0,
   });
   const { scrollHeight = 0, scrollWidth = 0 } = props;
@@ -69,7 +68,7 @@ const Scroll = (props: ScrollProps) => {
   }, [paddingTop]);
 
   // 非定高的Table但依旧采用了virtual渲染方式，需要渲染出全部的data
-  useLayoutEffect(() => {
+  useEffect(() => {
     if (!props.tableRef.current || !props.setFakeVirtual) return;
 
     // 明确的像素高度或 flex 约束时，Table 有确定的高度，可以正常虚拟滚动
@@ -77,38 +76,19 @@ const Scroll = (props: ScrollProps) => {
     const inlineHeight = props.tableRef.current.style.height;
     if (inlineHeight && !inlineHeight.endsWith('%')) return;
 
-    const content = containerRef.current;
-    if (!content?.offsetParent) return;
+    if (!containerRef.current?.offsetParent || paddingTop <= 0) return;
 
-    const rootTableHeight = props.tableRef.current.clientHeight;
-
-    // 核心检测：如果 scrollRef 的 scrollHeight 等于 scrollRef 的 clientHeight，
-    // 说明 scrollRef 没有被约束——它被内容撑开了（高度 = 内容高度），没有产生滚动。
-    // 在这种情况下虚拟滚动无意义，退回全量渲染。
+    // 百分比高度也可能受父容器约束。只在占位元素撑开了滚动容器时退回全量渲染。
     const scrollEl = scrollRef.current;
-    if (scrollEl && paddingTop > 0) {
-      const noScrollConstraint = scrollEl.scrollHeight <= scrollEl.clientHeight + 1;
-      if (noScrollConstraint) {
-        props.setFakeVirtual(true);
-        context.lastTableHeight = 0;
-        return;
-      }
-    }
-
-    // 判断Table的根节点dom高度是否发生变化，如果变化了，则是因为不定高，被内部元素撑高了导致的
-    const isRealScroll = content.scrollHeight > rootTableHeight;
-    if (
-      paddingTop > 0 &&
-      context.lastTableHeight > 0 &&
-      context.lastTableHeight !== rootTableHeight &&
-      !isRealScroll
-    ) {
+    if (!scrollEl) return;
+    // 首次加入占位时，未受约束的容器会同步增高，此时 ResizeObserver 的 measuredHeight 尚未更新。
+    const grewWithPadding =
+      scrollEl.clientHeight > measuredHeight + 1 &&
+      Math.abs(scrollEl.clientHeight - measuredHeight - paddingTop) <= 1;
+    if (grewWithPadding || scrollEl.scrollHeight <= scrollEl.clientHeight + 1) {
       props.setFakeVirtual(true);
-      context.lastTableHeight = 0;
-    } else {
-      context.lastTableHeight = rootTableHeight;
     }
-  }, [paddingTop, props.setFakeVirtual]);
+  }, [paddingTop, measuredHeight, props.setFakeVirtual]);
 
   if (props.isEmpty) {
     return (
