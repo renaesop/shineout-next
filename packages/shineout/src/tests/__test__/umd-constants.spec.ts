@@ -197,3 +197,33 @@ describe('Standalone UMD constants', () => {
     expect(result.code.match(/"caption"/g)).toHaveLength(1);
   });
 });
+
+it('assigns distinct identifier candidates when crossing length boundaries', () => {
+  const identifiers = require('../../../scripts/umd-identifiers');
+  const names = Array.from({ length: 75000 }, (_, i) => identifiers.get(i));
+  expect(names.slice(52, 56)).toEqual(['$', '_', 'ee', 'te']);
+  expect(names.slice(1204, 1208)).toEqual(['g9', 'y9', 'eee', 'tee']);
+  expect(names.slice(74932, 74936)).toEqual(['g99', 'y99', 'eeee', 'teee']);
+  expect(new Set(names).size).toBe(75000);
+  expect(names.every((name) => /^[a-zA-Z$_][a-zA-Z$_0-9]*$/.test(name))).toBe(true);
+});
+
+it('keeps captured variables distinct when assigning longer names', async () => {
+  const params = Array.from({ length: 128 }, (_, i) => 'input' + i);
+  const result = await bundle(`
+    var Shineout = (function () {
+      return function (${params.join(',')}) {
+        return [${params.join(',')}, function (input0) { return [input0, input127]; }];
+      };
+    })();
+  `);
+  // Only the leading letters of longer identifiers use a smaller alphabet.
+  const signature = result.code.match(/function\(([^)]*)\)/);
+  expect(signature).not.toBeNull();
+  const names = signature![1].split(',');
+  expect(new Set(names).size).toBe(128);
+  expect(names.slice(54).every((name: string) => /^[etnroaisclupdfhmgy]/.test(name))).toBe(true);
+  const values = evaluate(result.code)(...Array.from({ length: 128 }, (_, i) => i));
+  expect(values.slice(52, 57)).toEqual([52, 53, 54, 55, 56]);
+  expect(values[128]('inner')).toEqual(['inner', 127]);
+});

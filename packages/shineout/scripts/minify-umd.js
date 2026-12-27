@@ -1,6 +1,7 @@
 const { parseSync, transformAsync } = require('@babel/core');
 const { minify } = require('terser');
 const shareConstants = require('./babel-umd-constants');
+const identifiers = require('./umd-identifiers');
 
 const parser = { sourceType: 'script', configFile: false, babelrc: false };
 
@@ -42,6 +43,7 @@ module.exports = async function minifyUmd(chunk, filename) {
     // Keep common destructuring, shorthand props and semantic style calls
     // consistent across component scopes so gzip can reuse longer matches.
     mangle: {
+      nth_identifier: identifiers,
       reserved: [
         'jssStyle',
         'semClass',
