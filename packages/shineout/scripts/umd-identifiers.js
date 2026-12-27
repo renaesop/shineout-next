@@ -7,6 +7,7 @@ const leading = letters.slice(0, 18);
 const suffix = single + '0123456789';
 
 module.exports = {
+  singleCount: single.length,
   get(index) {
     if (index < single.length) return single[index];
     const offset = index - single.length;

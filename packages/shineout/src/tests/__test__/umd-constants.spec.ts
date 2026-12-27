@@ -88,6 +88,28 @@ describe('Standalone UMD constants', () => {
     expect(evaluate(code)).toEqual(['caption', 'caption', 'message', 'message']);
   });
 
+  it('balances frequency and capture only within the remaining single-character names', () => {
+    // 51 parameters leave three names. The lower-frequency outside literal
+    // must not displace current, even though it is local to the factory.
+    const params = Array.from({ length: 51 }, (_, index) => 'p' + index);
+    const code = compile(`
+      var Shineout = (function(${params.join(',')}) {
+        const keys = [${values}, ${Array(19).fill('"outside"').join(',')}];
+        function first(obj) { return [${Array(12).fill('obj.current').join(',')}]; }
+        function second(obj) { return [${Array(12).fill('obj.current').join(',')}]; }
+        function message() { return [${Array(48).fill('"message"').join(',')}]; }
+        return [first({ current: 1 })[0], second({ current: 2 })[11], keys[19], keys[20], message()[47]];
+      })();
+    `);
+    expect(code.match(/"caption"|"current"|"outside"|"message"/g)).toEqual([
+      '"message"',
+      '"caption"',
+      '"current"',
+      '"outside"',
+    ]);
+    expect(evaluate(code)).toEqual([1, 2, 'caption', 'outside', 'message']);
+  });
+
   it('keeps optional calls short-circuiting and reads the receiver once', () => {
     const lib = evaluate(compile(source));
     const read = jest.fn(

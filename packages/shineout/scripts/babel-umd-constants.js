@@ -1,3 +1,5 @@
+const { singleCount } = require('./umd-identifiers');
+
 // Run between compression and name mangling, when the surviving strings and
 // the Rollup IIFE are known. References point directly to string constants.
 module.exports = ({ types: t }) => ({
@@ -54,6 +56,17 @@ module.exports = ({ types: t }) => ({
       const frequent = [...uses]
         .filter(([, paths]) => paths.length >= 18)
         .sort((a, b) => b[1].length - a[1].length);
+      // Each factory parameter also takes a short name. Within the remaining
+      // single-character slots, favour constants used in fewer functions.
+      // Terser can then reuse the first letters for more local bindings.
+      const slots = Math.max(0, singleCount - factory.node.params.length);
+      const short = frequent.splice(0, slots).map(([value, paths]) => {
+        const scopes = new Set([factory.scope]);
+        for (const path of paths) scopes.add(path.scope.getFunctionParent());
+        return { value, paths, score: paths.length / scopes.size };
+      });
+      short.sort((a, b) => b.score - a.score);
+      frequent.unshift(...short.map(({ value, paths }) => [value, paths]));
       for (const [value, paths] of frequent) {
         let name;
         do {
