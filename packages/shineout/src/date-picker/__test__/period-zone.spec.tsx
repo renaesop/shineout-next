@@ -10,6 +10,31 @@ describe('controlled periods across time zones', () => {
     cleanup();
     jest.useRealTimers();
   });
+  it('does not emit a new range when the empty endpoint representation changes', () => {
+    const onChange = jest.fn();
+    const picker = (value: (string | undefined)[], clearWithUndefined: boolean) => (
+      <DatePicker
+        type='month'
+        range
+        allowSingle
+        clearWithUndefined={clearWithUndefined}
+        value={value}
+        onChange={onChange}
+      />
+    );
+    const view = render(picker(['2024-02', ''], true));
+    const values = () =>
+      Array.from(view.container.querySelectorAll('input'), (input) => input.value);
+    expect(values()).toEqual(['2024-02', '']);
+    expect(onChange).not.toHaveBeenCalled();
+    view.rerender(picker([undefined, '2024-05'], false));
+    expect(values()).toEqual(['', '2024-05']);
+    expect(onChange).not.toHaveBeenCalled();
+    view.rerender(picker(['', '2024-07'], true));
+    expect(values()).toEqual(['', '2024-07']);
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
   it('preserves an incomplete range when only the end month has been picked', async () => {
     jest.setSystemTime(new Date('2024-03-01T12:00:00Z'));
     const value = ['', ''];

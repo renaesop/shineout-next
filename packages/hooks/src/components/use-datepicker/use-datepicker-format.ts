@@ -5,7 +5,7 @@ import type {
   DatePickerValueType,
   UseDatePickerFormatProps,
 } from './use-datepicker-format.type';
-import shallowEqual, { shallowEqualExceptFalsely } from '../../utils/shallow-equal';
+import { compareProps, compareRangeValue } from '../../utils/compare-props';
 import { usePersistFn } from '../../common/use-persist-fn';
 import useLatestObj from '../../common/use-latest-obj';
 
@@ -261,7 +261,7 @@ const useDatePickerFormat = <Value extends DatePickerValueType>(
       const sameValue =
         previous === value ||
         (previous instanceof Date && value instanceof Date && +previous === +value) ||
-        (Array.isArray(previous) && Array.isArray(value) && shallowEqual(previous, value));
+        (Array.isArray(previous) && Array.isArray(value) && compareProps(previous, value));
       const rezone = (date: Date) =>
         dateUtil.transDateWithZone(dateUtil.transDateWithZone(date, { timeZone }), options, true);
       setTargetArr([]);
@@ -290,15 +290,15 @@ const useDatePickerFormat = <Value extends DatePickerValueType>(
     const formatValue = getFormatValueArr(dateArr);
     const v = range ? formatValue : formatValue[0];
     if (Array.isArray(value) && value.length && Array.isArray(v) && v.length) {
-      // 针对 range 的情况，['2025-01-01',''] 和 ['2025-01-01',undefined] 无法通过 shallowEqual 出来，这边需要放行
+      // 针对 range 的情况，['2025-01-01',''] 和 ['2025-01-01',undefined] 无法通过 compareProps 出来，这边需要放行
       if (
-        !shallowEqualExceptFalsely(v[0], value[0]) ||
-        !shallowEqualExceptFalsely(v[1], value[1])
+        !compareRangeValue(v[0], value[0]) ||
+        !compareRangeValue(v[1], value[1])
       ) {
         onChange?.(v as FormatValueType);
       }
     } else {
-      if (!shallowEqual(v, value)) {
+      if (!compareProps(v, value)) {
         onChange?.(v as FormatValueType);
       }
     }
@@ -366,7 +366,7 @@ const useDatePickerFormat = <Value extends DatePickerValueType>(
     if (range && (!stateDate[0] || !stateDate[1]) && !props.allowSingle) {
       return;
     }
-    if (!shallowEqual(v, value)) {
+    if (!compareProps(v, value)) {
       const { quick } = params;
       onChange?.(v as FormatValueType, quick);
     }
