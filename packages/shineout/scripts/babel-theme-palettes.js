@@ -94,6 +94,10 @@ module.exports = ({ types: t }) => ({
         }
       }
 
+      if (changes.length) {
+        state.file.metadata.themePalette = { name, keys: properties.map((p) => p.key.name) };
+      }
+
       // Replace in place, back to front, preserving Object.keys and CSS order.
       for (const { index, count, spread } of changes.sort((a, b) => b.index - a.index)) {
         properties.splice(index, count, spread);

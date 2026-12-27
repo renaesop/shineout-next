@@ -37,6 +37,7 @@ for (const name of ['base', 'hooks', 'shineout-style', 'theme']) {
 }
 
 // Compile the workspace sources together, before the legacy transforms add helpers.
+const palettes = new Map();
 const sources = {
   name: 'shineout-sources',
   resolveId(id, importer) {
@@ -105,6 +106,8 @@ const sources = {
       ],
       plugins: [require('./babel-optimize-icons'), require('./babel-theme-palettes'), hookImports],
     });
+    const palette = result.metadata.themePalette;
+    if (palette) palettes.set(palette.name, palette.keys);
     // Append the import after TypeScript's unused-import pass so source map
     // positions are unchanged and Rollup can remove unused bindings.
     if (jsx) {
@@ -182,7 +185,7 @@ async function build() {
     assert.ok(chunk.modules[styleHook], 'Expected the react-jss style hook');
     assert.ok(chunk.modules['\0theme-context'], 'Expected the standalone theme context');
     assert.ok(chunk.modules[staticPreset], 'Expected the static JSS preset');
-    const { code, map } = await minifyUmd(chunk, filename);
+    const { code, map } = await minifyUmd(chunk, filename, palettes);
     checkModernUmd(code);
     const source = Buffer.from(code);
     // Let Zopfli choose block boundaries across the whole file.

@@ -7,6 +7,23 @@ export const getTokenValue = (name: string) =>
 
 type Lookup = (name: string) => string | undefined;
 
+// The standalone build can bind static style references to the same values
+// it writes into the public token object. Keep alias resolution in one place.
+function createVariableStore<T extends object>(base: object, lookup: Lookup) {
+  const variables = { ...base } as T;
+  const size = lookup('Size');
+  const set = (key: string, token: string) => {
+    const value = resolveTokenAlias(lookup(token) || token, lookup);
+    const resolved = cssvar(token, value, key, size);
+    variables[key as keyof T] = resolved as T[keyof T];
+    return resolved;
+  };
+  const add = (tokens: Partial<T>) => {
+    Object.keys(tokens).forEach((key) => set(key, tokens[key as keyof T] as string));
+  };
+  return { variables, set, add };
+}
+
 // Build CSS variables directly in declaration order. Only consumers of the
 // raw component aliases need the separate merged ComponentTokenMap.
 export function createVariables<T extends object>(
@@ -14,16 +31,8 @@ export function createVariables<T extends object>(
   groups: Partial<T>[],
   lookup: Lookup = getTokenValue,
 ): T {
-  const variables = { ...base } as T;
-  const size = lookup('Size');
-  groups.forEach((tokens) => {
-    Object.keys(tokens).forEach((key) => {
-      const token = tokens[key as keyof T] as string;
-      const value = resolveTokenAlias(lookup(token) || token, lookup);
-      variables[key as keyof T] = cssvar(token, value, key, size) as T[keyof T];
-    });
-  });
-
+  const { variables, add } = createVariableStore<T>(base, lookup);
+  groups.forEach(add);
   return variables;
 }
 

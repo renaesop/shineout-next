@@ -1,5 +1,6 @@
-const { parseSync, transformAsync } = require('@babel/core');
+const { parseSync, transformAsync, transformFromAstAsync } = require('@babel/core');
 const { minify } = require('terser');
+const bindTheme = require('./babel-theme-bindings');
 const shareConstants = require('./babel-umd-constants');
 const identifiers = require('./umd-identifiers');
 
@@ -7,8 +8,7 @@ const parser = { sourceType: 'script', configFile: false, babelrc: false };
 
 // Read notices before compression can drop their neighbouring statements.
 // deep-eql also marks its internal @param documentation with a bang.
-function notices(source) {
-  const { comments } = parseSync(source, { ...parser, parserOpts: { attachComment: false } });
+function notices(source, comments) {
   return comments
     .filter(
       ({ value }) =>
@@ -19,15 +19,24 @@ function notices(source) {
     .join('\n');
 }
 
-module.exports = async function minifyUmd(chunk, filename) {
-  const preamble = notices(chunk.code);
-  const compact = await minify(chunk.code, {
+module.exports = async function minifyUmd(chunk, filename, palettes) {
+  const ast = parseSync(chunk.code, parser);
+  const preamble = notices(chunk.code, ast.comments);
+  const bound = await transformFromAstAsync(ast, chunk.code, {
+    ...parser,
+    compact: true,
+    cloneInputAst: false,
+    sourceMaps: true,
+    inputSourceMap: JSON.parse(chunk.map.toString()),
+    plugins: [[bindTheme, { palettes }]],
+  });
+  const compact = await minify(bound.code, {
     ecma: 2020,
     compress: { passes: 3 },
     mangle: false,
     // Keep separate source locations for keys and values until the final pass.
     format: { comments: false, shorthand: false },
-    sourceMap: { content: chunk.map.toString(), includeSources: true, filename, asObject: true },
+    sourceMap: { content: bound.map, includeSources: true, filename, asObject: true },
   });
   const shared = await transformAsync(compact.code, {
     ...parser,
