@@ -117,32 +117,30 @@ function transDateWithZone(dd: Date, options: DateOptions = {}, back = false) {
   return new Date(dd);
 }
 
+function addPeriod(
+  unit: 'day' | 'month' | 'seconds' | 'year',
+  date: Date,
+  offset: number,
+  options: DateOptions,
+) {
+  const current = dayjs(transDateWithZone(date, options));
+  return transDateWithZone(current.add(offset, unit).toDate(), options, true);
+}
+
 function addDays(date: Date, offset: number, options: DateOptions) {
-  const zd = transDateWithZone(date, options);
-  const d = dayjs(zd).add(offset, 'day').toDate();
-  const ud = transDateWithZone(d, options, true);
-  return ud;
+  return addPeriod('day', date, offset, options);
 }
 
 function addMonths(date: Date, offset: number, options: DateOptions) {
-  const zd = transDateWithZone(date, options);
-  const d = dayjs(zd).add(offset, 'month').toDate();
-  const ud = transDateWithZone(d, options, true);
-  return ud;
+  return addPeriod('month', date, offset, options);
 }
 
 function addSeconds(date: Date, offset: number, options: DateOptions) {
-  const zd = transDateWithZone(date, options);
-  const d = dayjs(zd).add(offset, 'seconds').toDate();
-  const ud = transDateWithZone(d, options, true);
-  return ud;
+  return addPeriod('seconds', date, offset, options);
 }
 
 function addYears(date: Date, offset: number, options: DateOptions) {
-  const zd = transDateWithZone(date, options);
-  const d = dayjs(zd).add(offset, 'year').toDate();
-  const ud = transDateWithZone(d, options, true);
-  return ud;
+  return addPeriod('year', date, offset, options);
 }
 
 function changeDate(date: Date, type: DateMode, num: number, options: DateOptions) {
@@ -344,24 +342,26 @@ function toDateWithFormat(
   return date;
 }
 
-function compareDay(dateLeft: Date, dateRight: Date, pad = 0, options: DateOptions) {
-  if (!dateLeft || !dateRight) return NaN;
-  const left = dayjs(transDateWithZone(dateLeft, options)).startOf('date').toDate();
-  const right = dayjs(transDateWithZone(dateRight, options))
-    .startOf('date')
-    .add(pad, 'day')
-    .toDate();
+function comparePeriod(
+  unit: 'day' | 'month' | 'year' | 'quarter',
+  dateLeft: Date,
+  dateRight: Date,
+  pad: number,
+  options: DateOptions,
+) {
+  if (!dateLeft || !dateRight) return unit === 'day' ? NaN : 0;
+  const start = unit === 'day' ? 'date' : unit;
+  const left = dayjs(transDateWithZone(dateLeft, options)).startOf(start).toDate();
+  const right = dayjs(transDateWithZone(dateRight, options)).startOf(start).add(pad, unit).toDate();
   return compareAsc(left, right);
 }
 
+function compareDay(dateLeft: Date, dateRight: Date, pad = 0, options: DateOptions) {
+  return comparePeriod('day', dateLeft, dateRight, pad, options);
+}
+
 function compareMonth(dateLeft: Date, dateRight: Date, pad = 0, options: DateOptions) {
-  if (!dateLeft || !dateRight) return 0;
-  const left = dayjs(transDateWithZone(dateLeft, options)).startOf('month').toDate();
-  const right = dayjs(transDateWithZone(dateRight, options))
-    .startOf('month')
-    .add(pad, 'month')
-    .toDate();
-  return compareAsc(left, right);
+  return comparePeriod('month', dateLeft, dateRight, pad, options);
 }
 
 function compareWeek(dateLeft: Date, dateRight: Date, pad = 0, options: DateOptions) {
@@ -379,23 +379,11 @@ function compareWeek(dateLeft: Date, dateRight: Date, pad = 0, options: DateOpti
 }
 
 function compareYear(dateLeft: Date, dateRight: Date, pad = 0, options: DateOptions) {
-  if (!dateLeft || !dateRight) return 0;
-  const left = dayjs(transDateWithZone(dateLeft, options)).startOf('year').toDate();
-  const right = dayjs(transDateWithZone(dateRight, options))
-    .startOf('year')
-    .add(pad, 'year')
-    .toDate();
-  return compareAsc(left, right);
+  return comparePeriod('year', dateLeft, dateRight, pad, options);
 }
 
 function compareQuarter(dateLeft: Date, dateRight: Date, pad = 0, options: DateOptions) {
-  if (!dateLeft || !dateRight) return 0;
-  const left = dayjs(transDateWithZone(dateLeft, options)).startOf('quarter').toDate();
-  const right = dayjs(transDateWithZone(dateRight, options))
-    .startOf('quarter')
-    .add(pad, 'quarter')
-    .toDate();
-  return compareAsc(left, right);
+  return comparePeriod('quarter', dateLeft, dateRight, pad, options);
 }
 
 function newDate(defaultDate?: Date | DateTimeType, options?: DateOptions) {
