@@ -1,6 +1,7 @@
 const { parseSync, transformAsync, transformFromAstAsync } = require('@babel/core');
 const { minify } = require('terser');
 const bindTheme = require('./babel-theme-bindings');
+const typeNamespaces = require('./babel-umd-types');
 const shareConstants = require('./babel-umd-constants');
 const identifiers = require('./umd-identifiers');
 
@@ -28,7 +29,7 @@ module.exports = async function minifyUmd(chunk, filename, palettes) {
     cloneInputAst: false,
     sourceMaps: true,
     inputSourceMap: JSON.parse(chunk.map.toString()),
-    plugins: [[bindTheme, { palettes }]],
+    plugins: [[bindTheme, { palettes }], typeNamespaces],
   });
   const compact = await minify(bound.code, {
     ecma: 2020,

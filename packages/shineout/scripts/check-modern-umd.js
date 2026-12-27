@@ -68,7 +68,28 @@ function checkModernUmd(source) {
     const lib = context.module?.exports || context.exports?.Shineout || context.Shineout;
     assert.equal(lib.default.version, require('../../../package.json').version);
     assert.deepEqual(Object.keys(lib).sort(), [...components, ...helpers].sort());
-    assert.deepEqual(Object.keys(lib.TYPE).sort(), components);
+    assert.deepEqual(Reflect.ownKeys(lib.TYPE), [...components, Symbol.toStringTag]);
+    const types = components.map((name) => {
+      const entry = lib.TYPE[name];
+      const descriptor = Object.getOwnPropertyDescriptor(lib.TYPE, name);
+      assert.equal(descriptor.value, entry);
+      assert.equal(descriptor.enumerable, true);
+      assert.equal(descriptor.writable, false);
+      assert.equal(descriptor.configurable, false);
+      assert.deepEqual(Reflect.ownKeys(entry), [Symbol.toStringTag]);
+      return entry;
+    });
+    assert.equal(new Set(types).size, components.length);
+    for (const namespace of [lib.TYPE, ...types]) {
+      assert.equal(Object.getPrototypeOf(namespace), null);
+      assert.ok(Object.isFrozen(namespace));
+      assert.deepEqual(Object.getOwnPropertyDescriptor(namespace, Symbol.toStringTag), {
+        value: 'Module',
+        writable: false,
+        enumerable: false,
+        configurable: false,
+      });
+    }
     for (const name of components) assert.ok(lib[name], `Missing component: ${name}`);
     assert.ok(Object.keys(lib.Tokens).length >= 2539);
     assert.ok(Object.keys(lib.DarkTokens).length >= 398);
@@ -101,6 +122,8 @@ function checkModernUmd(source) {
     assert.equal(lib.DarkTokens.tagOrangeDisabledFontColor, 'Orange-3');
     assert.equal(lib.Tokens['Brand-6'], '#197AFA');
     assert.equal(lib.DarkTokens['Neutral-fill-1'], '#262626');
+    assert.equal(lib.utils.color.hexToRgb('#f808'), 'rgba(255, 136, 0, 0.5)');
+    assert.equal(lib.utils.color.rgbToHex('rgb(0, 50, 255)'), '#0032ff');
     assert.equal(lib.utils.number.sub(0.1, 0.2), 0.3);
     assert.equal(lib.utils.objects.deepGet({ rows: [{ id: 2 }] }, 'rows[0].id'), 2);
 
