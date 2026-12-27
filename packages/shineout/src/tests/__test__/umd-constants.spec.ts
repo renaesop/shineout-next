@@ -226,7 +226,18 @@ it('assigns distinct identifier candidates when crossing length boundaries', () 
   const names = Array.from({ length: 75000 }, (_, i) => identifiers.get(i));
   expect(names.slice(52, 56)).toEqual(['$', '_', 'ee', 'te']);
   expect(names.slice(1204, 1208)).toEqual(['g9', 'y9', 'eee', 'tee']);
-  expect(names.slice(74932, 74936)).toEqual(['g99', 'y99', 'eeee', 'teee']);
+  expect(names.slice(1214, 1218)).toEqual(['cee', 'lee', 'ete', 'tte']);
+  expect(names.slice(1304, 1308)).toEqual(['cle', 'lle', 'eet', 'tet']);
+  expect(names.slice(7604, 7608)).toEqual(['cl9', 'll9', 'eeee', 'teee']);
+  expect([417204, 417205, 417206, 417207].map((i) => identifiers.get(i))).toEqual([
+    'cl99',
+    'll99',
+    'eeeee',
+    'teeee',
+  ]);
+  expect(identifiers.get(26631605)).toBe('ll999');
+  expect(identifiers.get(26631606)).toBe('eeeeee');
+  expect(identifiers.get(Number.MAX_SAFE_INTEGER)).toBe('acaIGioBRb');
   expect(new Set(names).size).toBe(75000);
   expect(names.every((name) => /^[a-zA-Z$_][a-zA-Z$_0-9]*$/.test(name))).toBe(true);
 });
@@ -240,7 +251,7 @@ it('keeps captured variables distinct when assigning longer names', async () => 
       };
     })();
   `);
-  // Only the leading letters of longer identifiers use a smaller alphabet.
+  // Two-character candidates start with one of the first 18 letters.
   const signature = result.code.match(/function\(([^)]*)\)/);
   expect(signature).not.toBeNull();
   const names = signature![1].split(',');
@@ -249,6 +260,31 @@ it('keeps captured variables distinct when assigning longer names', async () => 
   const values = evaluate(result.code)(...Array.from({ length: 128 }, (_, i) => i));
   expect(values.slice(52, 57)).toEqual([52, 53, 54, 55, 56]);
   expect(values[128]('inner')).toEqual(['inner', 127]);
+});
+
+it('keeps late parameters distinct from reserved words and captured values', async () => {
+  // The generator emits 'let' at index 1315. Terser must skip it in strict code.
+  expect(require('../../../scripts/umd-identifiers').get(1315)).toBe('let');
+  const params = Array.from({ length: 1400 }, (_, i) => 'value' + i);
+  const result = await bundle(`
+    var Shineout = (function () {
+      return function (${params.join(',')}) {
+        'use strict';
+        return [${params.join(',')}, function (value0) { return [value0, value1206, value1399]; }];
+      };
+    })();
+  `);
+  const signature = result.code.match(/function\(([^)]*)\)/);
+  expect(signature).not.toBeNull();
+  const names = signature![1].split(',');
+  expect(new Set(names).size).toBe(1400);
+  expect(names).not.toContain('let');
+  expect(
+    names.slice(-100).every((name: string) => /^[etnroaiscl]{2}[a-zA-Z$_0-9]$/.test(name)),
+  ).toBe(true);
+  const values = evaluate(result.code)(...Array.from({ length: 1400 }, (_, i) => i));
+  expect(values.slice(1204, 1209)).toEqual([1204, 1205, 1206, 1207, 1208]);
+  expect(values[1400]('inner')).toEqual(['inner', 1206, 1399]);
 });
 
 describe('Standalone UMD function order', () => {
