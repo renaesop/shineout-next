@@ -393,7 +393,7 @@ describe('Standalone UMD function order', () => {
     const map = new SourceMap(JSON.parse(out.map));
     const locations: string[] = [];
     const code: string = out.code.split('\n')[0];
-    for (const match of code.matchAll(/\bconst\b/g)) {
+    for (const match of Array.from(code.matchAll(/\bconst\b/g))) {
       const entry = map.findEntry(0, match.index!);
       if ('originalLine' in entry) {
         locations.push(source.split('\n')[entry.originalLine].slice(entry.originalColumn));
@@ -420,5 +420,149 @@ describe('Standalone UMD function order', () => {
       })();
     `);
     expect(evaluate(code)).toEqual([['ReferenceError', 'get', 'class'], 42, 3]);
+  });
+});
+
+describe('Standalone UMD local names', () => {
+  it('gives a frequently read local a short name without moving its getter', async () => {
+    const fields = Array.from({ length: 60 }, (_, i) => 'field' + i).join(',');
+    const { code } = await bundle(`
+      (function(root, factory) { root.Shineout = factory(root.host); })(globalThis, function(host) {
+        'use strict';
+        var Shineout = (function(exports, host) {
+          exports.read = function(data) {
+            const { ${fields}, hotValue } = data;
+            return [[${fields}], hotValue, hotValue, hotValue, hotValue];
+          };
+          return exports;
+        })({}, host);
+        return Shineout;
+      });
+    `);
+    const order: string[] = [];
+    const data = {
+      get hotValue() {
+        order.push('hot');
+        return 83;
+      },
+    };
+    for (let i = 0; i < 60; i++) {
+      Object.defineProperty(data, 'field' + i, {
+        get() {
+          order.push(String(i));
+          return i + 100;
+        },
+      });
+    }
+    const result = evaluate(code).read(data);
+    const indices = Array.from({ length: 60 }, (_, i) => i);
+    expect(order).toEqual([...indices.map(String), 'hot']);
+    expect(result).toEqual([indices.map((i) => i + 100), 83, 83, 83, 83]);
+    // The first three fields follow arguments and data, ahead of hotValue.
+    expect(code).toContain('field0:t,field1:n,field2:r,field3:a');
+    expect(code).toContain('hotValue:o');
+  });
+
+  it('matches source text by path after dropping an unused middle file', async () => {
+    const chunk = {
+      code: 'var size=1, first={size:\nsize\n}; var last=first;',
+      map: JSON.stringify({
+        version: 3,
+        sources: ['first.ts', 'unused.ts', 'last.ts'],
+        sourcesContent: ['var size=1, first={size:', 'size', '}; var last=first;'],
+        names: [],
+        mappings: 'AAAA;ACAA;ACAA',
+      }),
+    };
+    const { code, map } = await minifyUmd(chunk, 'output.js');
+    const parsed = JSON.parse(map);
+    expect(parsed.sources).toEqual(['first.ts', 'last.ts']);
+    expect(parsed.sourcesContent).toEqual(['var size=1, first={size:', '}; var last=first;']);
+    expect(new SourceMap(parsed).findEntry(0, code.indexOf('last'))).toMatchObject({
+      originalSource: 'last.ts',
+      originalLine: 0,
+      originalColumn: 0,
+    });
+  });
+
+  it('resolves a default closure outside the body of a function with a shadowing local', async () => {
+    const { code } = await bundle(`
+      (function(root, factory) { root.Shineout = factory(root.env); })(globalThis, function(env) {
+        'use strict';
+        var Shineout = (function(exports, env) {
+          exports.make = function(data) {
+            const { a, b, c, d, e, f, value } = data;
+            function child(get = () => value) {
+              let { g, h, i, j, k, value } = data.inner;
+              return [g, h, i, j, k, get(), ++value, ++value, get()];
+            }
+            return [a, b, c, d, e, f, value, child(), child(() => 777)];
+          };
+          return exports;
+        })({}, env);
+        return Shineout;
+      });
+    `);
+    const result = evaluate(code).make({
+      a: 1,
+      b: 2,
+      c: 3,
+      d: 4,
+      e: 5,
+      f: 6,
+      value: 42,
+      inner: { g: 7, h: 8, i: 9, j: 10, k: 11, value: 99 },
+    });
+    expect(result).toEqual([
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      42,
+      [7, 8, 9, 10, 11, 42, 100, 101, 42],
+      [7, 8, 9, 10, 11, 777, 100, 101, 777],
+    ]);
+  });
+
+  it('keeps captured values, default arguments and catch bindings separate', async () => {
+    const { code } = await bundle(`
+      (function(root, factory) { root.Shineout = factory(root.host); })(globalThis, function(host) {
+        'use strict';
+        var Shineout = (function(exports, host) {
+          exports.make = function(data) {
+            let { first, second, third, fourth, fifth, sixth, value, size } = data;
+            return function update(delta = value) {
+              const prev = value;
+              try {
+                if (delta < 0) throw delta;
+                return [first, second, third, fourth, fifth, sixth, size, value += delta];
+              } catch (value) {
+                return [prev, value, size];
+              }
+            };
+          };
+          return exports;
+        })({}, host);
+        return Shineout;
+      });
+    `);
+    const { make } = evaluate(code);
+    const read = make({
+      first: 1,
+      second: 2,
+      third: 3,
+      fourth: 4,
+      fifth: 5,
+      sixth: 6,
+      size: 7,
+      value: 8,
+    });
+    const other = make({ value: 20, size: 11 });
+    expect(read()).toEqual([1, 2, 3, 4, 5, 6, 7, 16]);
+    expect(other(-3)).toEqual([20, -3, 11]);
+    expect(read(-2)).toEqual([16, -2, 7]);
+    expect(read(3)).toEqual([1, 2, 3, 4, 5, 6, 7, 19]);
   });
 });

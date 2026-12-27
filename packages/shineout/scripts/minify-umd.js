@@ -20,6 +20,69 @@ function notices(source, comments) {
     .join('\n');
 }
 
+// The pinned Terser 5 AST lets us order name allocation without moving
+// declarations or rewriting any references. Terser still handles shadowing,
+// reserved words, closed-over variables and the original source locations.
+async function mangleLocals(code) {
+  const { ast } = await minify(code, {
+    ecma: 2020,
+    compress: false,
+    mangle: false,
+    format: { ast: true, code: false },
+  });
+  // A default parameter can close over an outer variable even when a
+  // declaration inside the function has the same name. Terser's scope
+  // lookup can associate both with the body binding. Keep the spelling
+  // across scopes so the engine resolves the reference at call time.
+  const conflicts = new Set();
+  function protect(argument, bindings) {
+    argument.walk({
+      _visit(node, descend) {
+        if (node.TYPE === 'SymbolRef' && bindings.has(node.name)) conflicts.add(node.name);
+        descend?.call(node);
+      },
+    });
+  }
+
+  ast.figure_out_scope();
+  ast.walk({
+    _visit(node, descend) {
+      if (Array.isArray(node.argnames)) {
+        for (const arg of node.argnames) protect(arg, node.variables);
+      }
+      // Leave the UMD wrapper and Rollup factory alone. Their constant
+      // names are already prioritized across the whole bundle.
+      if (node.parent_scope?.parent_scope?.parent_scope && Array.isArray(node.argnames)) {
+        // A common prefix gives similar functions the same short names.
+        // Five initial bindings gave the smallest gzip in full builds.
+        const keep = Math.max(5, node.argnames.length);
+        if (node.variables.size > keep + 1) {
+          const locals = [...node.variables.values()].slice(keep);
+          locals.sort((a, b) => b.references.length - a.references.length);
+          for (const local of locals) node.variables.delete(local.name);
+          for (const local of locals) node.variables.set(local.name, local);
+        }
+      }
+      descend?.call(node);
+    },
+  });
+  ast.mangle_names({
+    nth_identifier: identifiers,
+    reserved: [
+      'jssStyle',
+      'semClass',
+      'semStyle',
+      'size',
+      'onChange',
+      'keygen',
+      'mode',
+      'disabled',
+      ...conflicts,
+    ],
+  });
+  return ast;
+}
+
 module.exports = async function minifyUmd(chunk, filename, palettes) {
   const ast = parseSync(chunk.code, parser);
   const preamble = notices(chunk.code, ast.comments);
@@ -47,30 +110,24 @@ module.exports = async function minifyUmd(chunk, filename, palettes) {
     plugins: [shareConstants],
   });
   // A second compression pass would inline the strings again.
-  return minify(shared.code, {
+  const renamed = await mangleLocals(shared.code);
+  const { code, map } = await minify(renamed, {
     ecma: 2020,
     compress: false,
-    // Keep common destructuring, shorthand props and semantic style calls
-    // consistent across component scopes so gzip can reuse longer matches.
-    mangle: {
-      nth_identifier: identifiers,
-      reserved: [
-        'jssStyle',
-        'semClass',
-        'semStyle',
-        'size',
-        'onChange',
-        'keygen',
-        'mode',
-        'disabled',
-      ],
-    },
+    mangle: false,
     format: { comments: false, preamble },
     sourceMap: {
       content: shared.map,
-      includeSources: true,
+      asObject: true,
       filename,
       url: filename + '.map',
     },
   });
+  // Terser cannot includeSources when printing an AST. Use its final
+  // source order, since unmapped files can disappear during generation.
+  const content = new Map(
+    shared.map.sources.map((name, i) => [name, shared.map.sourcesContent[i]]),
+  );
+  map.sourcesContent = map.sources.map((name) => content.get(name));
+  return { code, map: JSON.stringify(map) };
 };
