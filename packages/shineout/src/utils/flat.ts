@@ -54,30 +54,7 @@ type SpliceValue = {
 }
 
 export function spliceValue(obj: SpliceValue, name: keyof SpliceValue & string, index: number) {
-  const names = Object.keys(obj)
-    .filter(n => n === name || n.indexOf(`${name}[`) === 0)
-    .sort()
-
-  names.forEach(n => {
-    if (n === name && !Array.isArray(obj[name])) return
-
-    if (n === name) {
-      obj[name].splice(index, 1)
-      return
-    }
-
-    const reg = new RegExp(`${name.replace(/\[/g, '\\[').replace(/\]/g, '\\]')}\\[(\\d+)\\]`)
-    const match = reg.exec(n)
-    const i = parseInt((match as RegExpExecArray)[1], 10)
-    if (i < index) return
-    if (i === index) {
-      delete obj[n]
-      return
-    }
-    const newName = n.replace(reg, `${name}[${i - 1}]`)
-    obj[newName] = obj[n]
-    delete obj[n]
-  })
+  util.flat.spliceValue(obj, name, index);
 }
 
 const isNameWithPath = (name: string, path: string) => {
@@ -110,9 +87,9 @@ export const getSthByName = (name: keyof Source & string, source: Source) => {
 }
 
 export const removeSthByName = (name: string, source: { [x: string]: any }) => {
-  const match = /(.*)\[(\d+)\]$/.exec(name)
-  if (match) {
-    spliceValue(source, match[1], parseInt(match[2], 10))
+  const match = /^(.*)\[(0|[1-9]\d*)\]$/.exec(name)
+  if (match && Number.isSafeInteger(Number(match[2]))) {
+    spliceValue(source, match[1], Number(match[2]))
   } else {
     Object.keys(source).forEach(n => {
       if (isNameWithPath(n, name)) delete source[n]
