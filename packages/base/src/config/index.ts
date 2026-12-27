@@ -1207,16 +1207,22 @@ function copyOption(value: unknown, seen: WeakMap<object, object>): unknown {
   const copy = array ? value.slice() : { ...value };
   seen.set(value, copy);
   for (const key of Reflect.ownKeys(copy)) {
-    Reflect.set(copy, key, copyOption(Reflect.get(copy, key), seen));
+    const option = Reflect.get(copy, key);
+    // Fresh objects in the previous store omitted initially undefined keys.
+    // Existing top-level keys can still be explicitly reset to undefined.
+    if (option === undefined) Reflect.deleteProperty(copy, key);
+    else Reflect.set(copy, key, copyOption(option, seen));
   }
   return Object.preventExtensions(copy);
 }
 
 const state = createStore(copyOption(defaultConfig, new WeakMap()) as ConfigOption);
-export let config = state.getSnapshot();
+// Keep writes made directly to the published object out of subsequent updates.
+const publish = () => Object.preventExtensions({ ...state.getSnapshot() });
+export let config = publish();
 
 state.subscribe(() => {
-  config = state.getSnapshot();
+  config = publish();
 });
 
 export function getDefaultContainer() {
@@ -1238,7 +1244,7 @@ export const setConfig = (option: Partial<ConfigOption>) => {
   const patch: Partial<ConfigOption> = {};
   const seen = new WeakMap<object, object>();
   for (const [key, value] of Object.entries(option)) {
-    if (Object.prototype.hasOwnProperty.call(defaultConfig, key)) {
+    if (Object.prototype.hasOwnProperty.call(state.getSnapshot(), key)) {
       Reflect.set(patch, key, copyOption(value, seen));
     }
   }

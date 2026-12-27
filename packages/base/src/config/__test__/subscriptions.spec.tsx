@@ -9,6 +9,23 @@ describe('Global configuration updates', () => {
     await act(async () => setConfig(saved));
   });
 
+  it('omits initially undefined options and preserves explicit resets of existing keys', async () => {
+    expect(config).not.toHaveProperty('trim');
+    await act(async () => setConfig({ popover: { positionPriority: undefined } }));
+    expect(config.popover).not.toHaveProperty('positionPriority');
+    await act(async () => setConfig({ delay: 80 }));
+    expect(config.delay).toBe(80);
+    await act(async () => setConfig({ delay: undefined }));
+    expect(config).toHaveProperty('delay', undefined);
+  });
+
+  it('keeps the published snapshot separate from the next state update', async () => {
+    await act(async () => setConfig({ direction: 'rtl' }));
+    config.direction = 'ltr';
+    await act(async () => setConfig({ delay: 25 }));
+    expect(config.direction).toBe('rtl');
+  });
+
   it('applies successive updates and keeps the previous snapshot intact', async () => {
     const view = render(<Button>Direction</Button>);
     const button = view.getByRole('button');
