@@ -1,6 +1,5 @@
 import { util } from '@sheinx/hooks';
 import React, { ReactNode } from 'react';
-import { throttle } from '../func';
 
 if (typeof window !== "undefined") {
   if (window.Element && !window.Element.prototype.matches) {
@@ -179,48 +178,5 @@ interface ResizeOption {
   timer?: number;
 }
 
-type Handler = (this: Window, ev: UIEvent) => any;
-
-export const addResizeObserver = (el: HTMLElement, handler: any, options: ResizeOption = {}) => {
-  const { direction, timer } = options;
-  const [throttleHandler, cleanTimer] = throttle(handler, timer);
-  let h = throttleHandler;
-  let lastWidth: number;
-  let lastHeight: number;
-  if (window.ResizeObserver) {
-    if (direction) {
-      lastWidth = el.clientWidth;
-      lastHeight = el.clientHeight;
-      h = (entry: { contentRect: { width: number; height: number } }[]) => {
-        const { width, height } = entry[0].contentRect;
-        if (width && direction === 'x') {
-          if (lastWidth !== width) {
-            throttleHandler(entry);
-          }
-        } else if (direction === 'y') {
-          if (height && lastHeight !== height) {
-            throttleHandler(entry);
-          }
-        } else if (width && height) {
-          throttleHandler(entry, { x: lastWidth !== width, y: lastHeight !== height });
-        }
-        lastWidth = width;
-        lastHeight = height;
-      };
-    }
-    let observer: ResizeObserver | null = new ResizeObserver(h as ResizeObserverCallback);
-    observer.observe(el);
-    return () => {
-      if (observer) {
-        observer.disconnect();
-      }
-      cleanTimer(this);
-      observer = null;
-    };
-  }
-  window.addEventListener('resize', throttleHandler as Handler);
-  return () => {
-    window.removeEventListener('resize', handler);
-    cleanTimer();
-  };
-};
+export const addResizeObserver = (el: HTMLElement, handler: any, options: ResizeOption = {}) =>
+  util.addResizeObserver(el, handler, { ...options, notifyUnchanged: true });

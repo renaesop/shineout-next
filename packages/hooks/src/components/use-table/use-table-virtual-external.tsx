@@ -168,12 +168,14 @@ const useTableVirtualExternal = (
       height = nextHeight;
       handleExternalScroll();
     };
-    const ro = new ResizeObserver(handleResize);
-    ro.observe(stickyEl);
-    if (page) window.addEventListener('resize', handleResize);
+    const ro = window.ResizeObserver && new ResizeObserver(handleResize);
+    ro?.observe(stickyEl);
+    if (page || !ro) window.addEventListener('resize', handleResize);
     else ro.observe(scrollport);
 
-    const mo = new MutationObserver(checkOverflowX);
+    // Without ResizeObserver the window event can run before React commits
+    // the new sticky height. Measure again when its style actually changes.
+    const mo = new MutationObserver(ro ? checkOverflowX : handleResize);
     mo.observe(stickyEl, {
       childList: true,
       subtree: true,
@@ -182,8 +184,8 @@ const useTableVirtualExternal = (
     });
 
     return () => {
-      if (page) window.removeEventListener('resize', handleResize);
-      ro.disconnect();
+      if (page || !ro) window.removeEventListener('resize', handleResize);
+      ro?.disconnect();
       mo.disconnect();
     };
   }, [target, disabled]);
