@@ -14,6 +14,7 @@ const checkModernUmd = require('./check-modern-umd');
 const packages = path.resolve(__dirname, '../..');
 const file = path.resolve(__dirname, '../dist/dist/shineout.modern.min.js');
 const filename = path.basename(file);
+const staticPreset = path.join(__dirname, 'static-jss-preset.js');
 const input = path.join(packages, 'shineout/src/index.ts');
 const workspace = new Map([['shineout', input]]);
 for (const name of ['base', 'hooks', 'shineout-style', 'theme']) {
@@ -23,7 +24,10 @@ for (const name of ['base', 'hooks', 'shineout-style', 'theme']) {
 // Compile the workspace sources together, before the legacy transforms add helpers.
 const sources = {
   name: 'shineout-sources',
-  resolveId(id) {
+  resolveId(id, importer) {
+    if (id === 'jss-preset-default' && importer?.includes('/react-jss/')) {
+      return staticPreset;
+    }
     if (id === 'shineout-runtime') return { id: 'react', external: true };
     if (id === 'shineout-runtime/jsx-runtime') return '\0jsx-runtime';
     return workspace.get(id);
@@ -113,6 +117,7 @@ async function build() {
     const [chunk] = chunks;
     assert.deepEqual(chunk.imports.slice().sort(), ['react', 'react-dom']);
     assert.deepEqual(chunk.dynamicImports, []);
+    assert.ok(chunk.modules[staticPreset], 'Expected the static JSS preset');
     const { code, map } = await minify(chunk.code, {
       ecma: 2020,
       compress: { passes: 3 },
@@ -126,7 +131,8 @@ async function build() {
     });
     checkModernUmd(code);
     const source = Buffer.from(code);
-    const compressed = await gzipAsync(source, { numiterations: 20 });
+    // Let Zopfli choose block boundaries across the whole file.
+    const compressed = await gzipAsync(source, { numiterations: 100, blocksplittingmax: 0 });
     assert.ok(gunzipSync(compressed).equals(source));
     await fs.mkdir(path.dirname(file), { recursive: true });
     await fs.writeFile(file + '.map', map);

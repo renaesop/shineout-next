@@ -2,6 +2,7 @@ const assert = require('node:assert/strict');
 const vm = require('node:vm');
 const React = require('react');
 const ReactDOM = require('react-dom');
+const { renderToString } = require('react-dom/server');
 
 const peers = { react: React, 'react-dom': ReactDOM };
 
@@ -64,6 +65,22 @@ function checkModernUmd(source) {
     );
     assert.equal(lib.Tokens['Brand-6'], '#197AFA');
     assert.equal(lib.DarkTokens['Neutral-fill-1'], '#262626');
+    assert.equal(lib.utils.number.sub(0.1, 0.2), 0.3);
+    assert.equal(lib.utils.objects.deepGet({ rows: [{ id: 2 }] }, 'rows[0].id'), 2);
+
+    const registry = new lib.SheetsRegistry();
+    const button = React.createElement(lib.Button, { type: 'primary' }, 'Continue');
+    const html = renderToString(
+      React.createElement(lib.JssProvider, { registry, isSSR: true }, button),
+    );
+    assert.match(html, /soui-button-primary/);
+    assert.match(html, />Continue</);
+    const css = registry.toString();
+    assert.ok(css.includes('display: inline-flex;'));
+    assert.ok(
+      css.includes('var(--soui-button-primary-background-color,var(--soui-brand-6,#197AFA))'),
+    );
+    assert.ok(!css.includes('[object Object]'));
     assert.equal(lib.useToken().token.colorPrimary, 'var(--soui-brand-6,#197AFA)');
   }
 }

@@ -1,3 +1,4 @@
+import { util } from '@sheinx/hooks';
 import React, { ReactNode } from 'react';
 import { throttle } from '../func';
 
@@ -19,26 +20,7 @@ if (typeof window !== "undefined") {
   }
 }
 
-export function getParent(el: HTMLElement | null | Element, target?: string | HTMLElement) {
-  if (!target) {
-    return null;
-  }
-
-  let temp: HTMLElement | Element | null = el;
-  while (temp) {
-    if (typeof target === 'string') {
-      if (temp.matches && temp.matches(target)) {
-        return temp;
-      }
-    } else if (temp === target) {
-      return temp;
-    }
-
-    temp = temp.parentElement;
-  }
-
-  return null;
-}
+export const getParent = util.getParent;
 
 const isTwoCNChar = (str: string) => /^[\u4e00-\u9fa5]{2}$/.test(str);
 const SPACE = ' ';
@@ -190,7 +172,7 @@ export const preventPasteFile = (
   document.execCommand('insertText', false, text);
 };
 
-export const parsePxToNumber = (str: string) => Number(str.replace(/\s+|px/gi, ''));
+export const parsePxToNumber = util.parsePxToNumber;
 
 interface ResizeOption {
   direction?: 'x' | 'y' | boolean;

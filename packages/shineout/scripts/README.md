@@ -24,3 +24,10 @@ theme values in isolated JavaScript contexts with dynamic code generation
 disabled. It also checks that the precompressed file decompresses to the
 exact JavaScript output. As with the regular UMD, JSS needs permission to
 insert styles into the document.
+
+The modern bundle uses a smaller default JSS preset for the library's static
+rules. A JSS instance passed to `JssProvider` keeps its own plugins. When adding
+styles, run `pnpm exec jest --runInBand modern-umd.spec.ts` from the workspace
+root. The test checks the emitted CSS and class names against the regular preset
+for each built-in sheet. Check new browser-specific properties in the target
+browsers as well.

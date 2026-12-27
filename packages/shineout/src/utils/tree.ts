@@ -1,3 +1,4 @@
+import { util } from '@sheinx/hooks';
 import { produce as immer } from 'immer';
 import { deepClone } from './clone';
 
@@ -40,28 +41,7 @@ export const getFilterTree = <T, K extends (...args: any) => any>(
   return treeNodes!.map(mapFilteredNodeToData).filter((node) => node);
 };
 
-export const getFlattenTree = <T>(
-  data: T[],
-  childrenKey = 'children' as keyof T,
-  wide?: boolean,
-) => {
-  const arr: T[][] = [];
-  const flatten = (list: T[], path: T[]) => {
-    list.forEach((item) => {
-      const children = item[childrenKey] as any;
-      if (children && children.length > 0) {
-        const clonedPath = [...path];
-        clonedPath.push(item);
-        if (wide) arr.push(clonedPath);
-        flatten(children, clonedPath);
-      } else {
-        arr.push([...path, item]);
-      }
-    });
-  };
-  flatten(data, []);
-  return arr;
-};
+export const getFlattenTree = util.getFlattenTree;
 
 type FilterDatum<T> = {
   data: T[];
