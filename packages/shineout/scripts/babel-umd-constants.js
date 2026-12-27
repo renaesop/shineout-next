@@ -1,0 +1,74 @@
+// Run between compression and name mangling, when the surviving strings and
+// the Rollup IIFE are known. References point directly to string constants.
+module.exports = ({ types: t }) => ({
+  name: 'umd-string-constants',
+  visitor: {
+    VariableDeclarator(declaration) {
+      if (!t.isIdentifier(declaration.node.id, { name: 'Shineout' })) return;
+      if (!declaration.get('init').isCallExpression()) return;
+      const factory = declaration.get('init.callee');
+      // A default parameter runs outside the scope of body declarations.
+      if (!factory.isFunctionExpression() || !factory.node.params.every((p) => t.isIdentifier(p)))
+        return;
+
+      const identifiers = new Set();
+      const uses = new Map();
+      const record = (value, path) => {
+        if (!/^[a-zA-Z0-9_%.-]{4,}$/.test(value)) return;
+        if (
+          value === '__proto__' ||
+          value === 'constructor' ||
+          value === 'eval' ||
+          value === 'Function'
+        )
+          return;
+        if (!uses.has(value)) uses.set(value, []);
+        uses.get(value).push(path);
+      };
+
+      factory.traverse({
+        Identifier(path) {
+          identifiers.add(path.node.name);
+        },
+        StringLiteral(path) {
+          if (path.isReferenced()) record(path.node.value, path);
+        },
+        'MemberExpression|OptionalMemberExpression'(path) {
+          const { computed, property } = path.node;
+          if (!computed && t.isIdentifier(property)) record(property.name, path.get('property'));
+        },
+        ObjectProperty(path) {
+          const { key, computed } = path.node;
+          if (computed || !t.isIdentifier(key) || !path.parentPath.isObjectExpression()) return;
+          // Computed keys on props and other short-lived objects slow down
+          // rendering. Only change keys on objects created at module startup.
+          const owner = path.findParent((p) => p.isFunction() || p.isClass() || p.isLoop());
+          if (owner === factory) record(key.name, path.get('key'));
+        },
+      });
+
+      const declarations = [];
+      let index = 0;
+      for (const [value, paths] of uses) {
+        // Less frequent strings cost more to declare than gzip saves.
+        if (paths.length < 18) continue;
+        let name;
+        do {
+          name = '_string' + index++;
+        } while (identifiers.has(name));
+        const id = t.identifier(name);
+        declarations.push(t.variableDeclarator(id, t.stringLiteral(value)));
+        for (const path of paths) {
+          if (path.key === 'key' || path.key === 'property') {
+            path.parent.computed = true;
+            path.parent.shorthand = false;
+          }
+          path.replaceWith(t.inherits(t.cloneNode(id), path.node));
+        }
+      }
+      if (declarations.length)
+        factory.get('body').unshiftContainer('body', t.variableDeclaration('const', declarations));
+      declaration.skip();
+    },
+  },
+});

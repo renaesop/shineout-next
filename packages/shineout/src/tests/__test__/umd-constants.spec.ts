@@ -1,0 +1,157 @@
+import { runInNewContext } from 'node:vm';
+
+const { transformSync } = require('@babel/core');
+const shareConstants = require('../../../scripts/babel-umd-constants');
+const minifyUmd = require('../../../scripts/minify-umd');
+
+const values = Array(20).fill('"caption"').join(',');
+const source = `
+  var Shineout = (function(exports) {
+    'use strict';
+    const _string0 = 'module';
+    const caption = 'label';
+    const repeated = [${values}];
+    const data = { caption, ['value']: 3, 'caption': 'last' };
+    function render(_string1, obj) {
+      const { caption, ...rest } = obj;
+      return { caption, rest, local: _string1, outer: _string0, key: 'caption' };
+    }
+    exports.read = (obj) => obj?.caption?.('caption');
+    exports.render = render;
+    exports.data = data;
+    exports.first = repeated[0];
+    exports.values = repeated;
+    return exports;
+  })({});
+`;
+
+function compile(code: string) {
+  return transformSync(code, {
+    configFile: false,
+    babelrc: false,
+    sourceType: 'script',
+    plugins: [shareConstants],
+  }).code as string;
+}
+
+function evaluate(code: string) {
+  return runInNewContext(
+    code + '\nShineout;',
+    {},
+    {
+      contextCodeGeneration: { strings: false, wasm: false },
+    },
+  );
+}
+
+describe('Standalone UMD constants', () => {
+  it('shares frequent literals without changing prop keys, order, rest or local bindings', () => {
+    const code = compile(source);
+    expect(code.match(/"caption"/g)).toHaveLength(1);
+    // Render-time props and destructuring must keep static property names.
+    expect(code).toMatch(/return \{\s*caption,/);
+    expect(code).toMatch(/const \{\s*caption,\s*\.\.\.rest/);
+    const lib = evaluate(code);
+    expect(lib.first).toBe('caption');
+    expect(Object.entries(lib.data)).toEqual([
+      ['caption', 'last'],
+      ['value', 3],
+    ]);
+    expect(lib.render('scope', { caption: 42, size: 12 })).toEqual({
+      caption: 42,
+      rest: { size: 12 },
+      local: 'scope',
+      outer: 'module',
+      key: 'caption',
+    });
+  });
+
+  it('keeps optional calls short-circuiting and reads the receiver once', () => {
+    const lib = evaluate(compile(source));
+    const read = jest.fn(
+      () =>
+        function (this: { id: number }, key: string) {
+          return [this.id, key];
+        },
+    );
+    const obj = {
+      id: 7,
+      get caption() {
+        return read();
+      },
+    };
+    expect(lib.read(null)).toBeUndefined();
+    expect(lib.read({})).toBeUndefined();
+    expect(lib.read(obj)).toEqual([7, 'caption']);
+    expect(read).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps keys static for objects built in a loop or for each instance', () => {
+    const code = compile(`
+      var Shineout = (function() {
+        const repeated = [${values}];
+        class Cell { props = { caption: repeated[0] } }
+        const list = [];
+        for (let i = 0; i < 2; i++) list.push({ caption: i });
+        return [new Cell().props, ...list];
+      })();
+    `);
+    expect(code.match(/caption:/g)).toHaveLength(2);
+    expect(evaluate(code)).toEqual([{ caption: 'caption' }, { caption: 0 }, { caption: 1 }]);
+  });
+
+  it('does not convert a prototype setter to an own property', () => {
+    const code = compile(`
+      var Shineout = (function() {
+        const repeated = [${Array(20).fill('"__proto__"').join(',')}];
+        return { __proto__: { inherited: 'yes' }, own: repeated[0] };
+      })();
+    `);
+    const obj = evaluate(code);
+    expect(obj.inherited).toBe('yes');
+    expect(Object.entries(obj)).toEqual([['own', '__proto__']]);
+  });
+
+  it('leaves parameter defaults outside the body scope', () => {
+    const code = compile(`
+      var Shineout = (function(label = "caption") {
+        return [label, [${values}].length];
+      })();
+    `);
+    expect(evaluate(code)).toEqual(['caption', 20]);
+  });
+
+  it('preserves notices before dropping dead code and ignores comment lookalikes in strings', async () => {
+    const code = `
+      /*! banner */
+      /* ! Speed optimisation */
+      /*! helper @param {string} title */
+      /** @license Example */
+      if (false) throw new Error('discarded');
+      /* ! Copyright Example */
+      /*! @preserve example @param x */
+      ${source}
+      Shineout.marker = "/* @license in a string */";
+    `;
+    const map = {
+      version: 3,
+      sources: ['input.js'],
+      sourcesContent: [code],
+      names: [],
+      mappings: 'AAAA',
+    };
+    const result = await minifyUmd({ code, map: JSON.stringify(map) }, 'output.js');
+    expect(result.code).toContain('/*! banner */');
+    expect(result.code).toContain('/** @license Example */');
+    expect(result.code).toContain('/* ! Copyright Example */');
+    expect(result.code).toContain('/*! @preserve example @param x */');
+    expect(result.code).not.toMatch(/Speed optimisation|helper @param|discarded/);
+    expect(result.code.match(/@license in a string/g)).toHaveLength(1);
+    expect(result.code).toContain('//# sourceMappingURL=output.js.map');
+    const lib = evaluate(result.code);
+    expect(lib.marker).toBe('/* @license in a string */');
+    expect(lib.values).toHaveLength(20);
+    expect(lib.values[19]).toBe('caption');
+    expect(result.code.match(/"caption"/g)).toHaveLength(1);
+  });
+});
