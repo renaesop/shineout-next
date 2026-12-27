@@ -55,6 +55,67 @@ describe('Modern UMD styles', () => {
     },
   );
 
+  it.each(['tooltip', 'popover'])(
+    'keeps the %s animation origins and transform fallbacks',
+    (name) => {
+      const [, rules] = sheets.find(([id]) => id === name)!;
+      expect(rules['@keyframes moveRightTop']).toEqual({
+        '0%': { transformOrigin: 'left top', transform: 'var(--soui-popup-transform) scale(0.5)' },
+        '100%': { transformOrigin: 'left top', transform: 'var(--soui-popup-transform) scale(1)' },
+      });
+      expect(rules['@keyframes moveLeftBottom']).toEqual({
+        '0%': {
+          transformOrigin: 'right bottom',
+          transform: 'var(--soui-popup-transform, rotate(0deg)) scale(0.5)',
+        },
+        '100%': {
+          transformOrigin: 'right bottom',
+          transform: 'var(--soui-popup-transform, rotate(0deg)) scale(1)',
+        },
+      });
+      expect(rules.wrapperOpen).toMatchObject({
+        '&[data-soui-position^="top"]': {
+          animation: '$fadeIn 200ms ease, $moveTop 200ms cubic-bezier(0.22, 0.61, 0.36, 1);',
+        },
+      });
+    },
+  );
+
+  it('keeps tooltip fills and popover error text separate from arrow shadows', () => {
+    const [, tooltip] = sheets.find(([id]) => id === 'tooltip')!;
+    const [, popover] = sheets.find(([id]) => id === 'popover')!;
+    const fill = 'var(--soui-tooltip-danger-background-color,var(--soui-danger-1,#FCE6E6))';
+    expect(tooltip.wrapper).toMatchObject({
+      '&[data-soui-type^="danger"]': {
+        backgroundColor: fill,
+        '--tooltip-background-color': fill,
+        color: 'var(--soui-tooltip-danger-color,var(--soui-danger-7,#CC2C29))',
+      },
+    });
+    const border = 'var(--soui-popover-error-border-color,var(--soui-danger-1,#FCE6E6))';
+    const background = 'var(--soui-popover-error-background-color,var(--soui-danger-1,#FCE6E6))';
+    expect(popover.wrapper).toMatchObject({
+      '&[data-soui-type="error"]': {
+        borderColor: border,
+        backgroundColor: background,
+        '& $content': {
+          color: 'var(--soui-popover-error-font-color,var(--soui-danger-7,#CC2C29))',
+        },
+        '& > $arrow': {
+          filter:
+            `drop-shadow(0 1px 0 ${border}) drop-shadow(0 -1px 0 ${border}) ` +
+            `drop-shadow(1px 0 0 ${border}) drop-shadow(-1px 0 0 ${border})`,
+        },
+        '& > $arrow::before': { backgroundColor: background },
+      },
+    });
+    expect(popover.wrapperOpen).toMatchObject({
+      '&[data-soui-position^="bottom-left"]': {
+        animation: '$fadeIn 200ms ease, $moveBottomLeft 200ms cubic-bezier(0.22, 0.61, 0.36, 1)',
+      },
+    });
+  });
+
   it('handles CSS units, custom properties, invalid values and nested rules', () => {
     const css = compact
       .createStyleSheet(
