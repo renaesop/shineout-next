@@ -1,4 +1,4 @@
-import { create, Styles } from 'jss';
+import { create, getDynamicStyles, Styles } from 'jss';
 import { jss } from 'react-jss';
 
 const preset = require('../../../scripts/static-jss-preset').default;
@@ -135,6 +135,8 @@ describe('Modern UMD styles', () => {
   });
 
   it.each(sheets)('matches the default JSS output for %s', (name, rules) => {
+    expect(typeof rules).toBe('object');
+    expect(getDynamicStyles(rules)).toBeNull();
     const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
     try {
       const config = { ...options, meta: name };

@@ -1,4 +1,5 @@
 const assert = require('node:assert/strict');
+const { webcrypto } = require('node:crypto');
 const vm = require('node:vm');
 const React = require('react');
 const ReactDOM = require('react-dom');
@@ -35,7 +36,7 @@ function checkModernUmd(source) {
       requests.push(name);
       return peers[name];
     };
-    const context = { console };
+    const context = { console, crypto: webcrypto };
     if (mode === 'global') Object.assign(context, { React, ReactDOM });
     if (mode === 'commonjs') {
       context.module = { exports: {} };
@@ -85,6 +86,44 @@ function checkModernUmd(source) {
     );
     assert.ok(!css.includes('[object Object]'));
     assert.equal(lib.useToken().token.colorPrimary, 'var(--soui-brand-6,#197AFA)');
+
+    // A new provider represents a separate request, even in a shared process.
+    lib.setJssConfig({ generateId: (rule, sheet) => sheet.options.classNamePrefix + rule.key });
+    function request(classNamePrefix, disableStylesGeneration = false) {
+      const registry = new lib.SheetsRegistry();
+      const options = { registry, isSSR: true, classNamePrefix, disableStylesGeneration };
+      const html = renderToString(React.createElement(lib.JssProvider, options, button));
+      return { html, css: registry.toString() };
+    }
+    const first = request('alpha-');
+    const second = request('beta-');
+    const disabled = request('off-', true);
+    assert.match(first.html, /alpha-button-primary/);
+    assert.match(first.css, /\.alpha-button-primary\s*\{/);
+    assert.match(second.html, /beta-button-primary/);
+    assert.match(second.css, /\.beta-button-primary\s*\{/);
+    assert.doesNotMatch(second.html, /alpha-/);
+    assert.doesNotMatch(second.css, /alpha-/);
+    assert.doesNotMatch(disabled.html, /alpha-|beta-|off-|soui-button-primary/);
+    assert.equal(disabled.css, '');
+
+    const tableRegistry = new lib.SheetsRegistry();
+    const table = React.createElement(lib.Table, {
+      keygen: 'id',
+      columns: [{ title: 'Name', render: 'name', width: 180 }],
+      data: [{ id: 1, name: 'Sample' }],
+      width: 800,
+      height: 240,
+    });
+    const options = { registry: tableRegistry, isSSR: true, classNamePrefix: 'grid-' };
+    const grid = renderToString(React.createElement(lib.JssProvider, options, table));
+    assert.match(grid, /grid-table-wrapper/);
+    const gridCss = tableRegistry.toString();
+    const wrapper = gridCss.match(/\.grid-table-wrapper \{([^}]+)\}/)?.[1] || '';
+    assert.ok(wrapper.includes('display: flex;'));
+    assert.ok(wrapper.includes('min-height: 0;'));
+    assert.ok(wrapper.includes('min-width: 0;'));
+    assert.match(gridCss, /\.grid-table-wrapper table \{[^}]*table-layout: fixed;/);
   }
 }
 

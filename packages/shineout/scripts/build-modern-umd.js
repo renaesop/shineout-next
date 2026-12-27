@@ -15,6 +15,20 @@ const packages = path.resolve(__dirname, '../..');
 const file = path.resolve(__dirname, '../dist/dist/shineout.modern.min.js');
 const filename = path.basename(file);
 const staticPreset = path.join(__dirname, 'static-jss-preset.js');
+const staticReactJss = path.join(__dirname, 'static-react-jss.js');
+const styleHook = require.resolve('react-jss/src/createUseStyles');
+const jssEntry = require.resolve('react-jss/src/jss');
+const styleEntry = path.join(packages, 'shineout-style/src/jss-style/index.tsx');
+
+// Use the pinned JSS modules before legacy transforms expand classes and
+// object rest/spread. Keep one copy of the engine for the hook and provider.
+const jssSources = new Map(
+  ['jss', 'jss-plugin-global', 'jss-plugin-nested', 'jss-plugin-props-sort'].map((name) => [
+    name,
+    require.resolve(`${name}/src/index.js`),
+  ]),
+);
+const jssVersion = require('jss/package.json').version;
 const input = path.join(packages, 'shineout/src/index.ts');
 const workspace = new Map([['shineout', input]]);
 for (const name of ['base', 'hooks', 'shineout-style', 'theme']) {
@@ -25,7 +39,12 @@ for (const name of ['base', 'hooks', 'shineout-style', 'theme']) {
 const sources = {
   name: 'shineout-sources',
   resolveId(id, importer) {
-    if (id === 'jss-preset-default' && importer?.includes('/react-jss/')) {
+    if (id === 'react-jss' && importer === styleEntry) return staticReactJss;
+    if (id === 'theming' && importer === styleHook) {
+      return '\0theme-context';
+    }
+    if (jssSources.has(id)) return jssSources.get(id);
+    if (id === 'jss-preset-default' && importer === jssEntry) {
       return staticPreset;
     }
     if (id === 'shineout-runtime') return { id: 'react', external: true };
@@ -33,15 +52,25 @@ const sources = {
     return workspace.get(id);
   },
   load(id) {
+    // Built-in styles are static objects. Only the default context is imported
+    // by createUseStyles, so the unused theme HOCs can stay out of this bundle.
+    if (id === '\0theme-context') {
+      return 'import { createContext } from "react"; export const ThemeContext = createContext();';
+    }
     // Bind the JSX helpers once. React's runtime stays in the bundle.
     if (id === '\0jsx-runtime') {
       return 'import runtime from "react/jsx-runtime"; export const { jsx, jsxs, Fragment } = runtime;';
     }
   },
   async transform(code, id) {
-    if (!id.startsWith(packages + path.sep) || !/\.tsx?$/.test(id)) return;
+    const vendor =
+      /\/node_modules\/(?:react-jss|jss(?:-plugin-(?:global|nested|props-sort))?)\/src\/.*\.js$/.test(
+        id.split(path.sep).join('/'),
+      );
+    if (!vendor && (!id.startsWith(packages + path.sep) || !/\.tsx?$/.test(id))) return;
     const result = await transformAsync(code, {
       filename: id,
+      assumptions: vendor ? { setPublicClassFields: true } : {},
       configFile: false,
       babelrc: false,
       sourceMaps: true,
@@ -55,7 +84,12 @@ const sources = {
             bugfixes: true,
           },
         ],
-        ['@babel/preset-react', { runtime: 'automatic', importSource: 'shineout-runtime' }],
+        [
+          '@babel/preset-react',
+          vendor
+            ? { runtime: 'classic', useSpread: true }
+            : { runtime: 'automatic', importSource: 'shineout-runtime' },
+        ],
         '@babel/preset-typescript',
       ],
       plugins: [require('./babel-optimize-icons')],
@@ -91,10 +125,15 @@ async function build() {
         'process.env.NODE_ENV': JSON.stringify('production'),
         __SHINEOUT_STANDALONE__: 'true',
       }),
+      replace({
+        preventAssignment: true,
+        include: /\/jss\/src\/Jss\.js$/,
+        'process.env.VERSION': JSON.stringify(jssVersion),
+      }),
       // ES2020 provides globalThis, including in environments that disallow eval.
       replace({
         preventAssignment: true,
-        include: [/\/jss\/dist\/jss\.esm\.js$/, /\/symbol-observable\/es\/index\.js$/],
+        include: [/\/jss\/src\/utils\/globalThis\.js$/, /\/symbol-observable\/es\/index\.js$/],
         "Function('return this')()": 'globalThis',
       }),
       nodeResolve({ extensions: ['.mjs', '.js', '.ts', '.tsx', '.json'], browser: true }),
@@ -121,6 +160,8 @@ async function build() {
     const [chunk] = chunks;
     assert.deepEqual(chunk.imports.slice().sort(), ['react', 'react-dom']);
     assert.deepEqual(chunk.dynamicImports, []);
+    assert.ok(chunk.modules[styleHook], 'Expected the react-jss style hook');
+    assert.ok(chunk.modules['\0theme-context'], 'Expected the standalone theme context');
     assert.ok(chunk.modules[staticPreset], 'Expected the static JSS preset');
     const { code, map } = await minify(chunk.code, {
       ecma: 2020,
