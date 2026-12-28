@@ -1,6 +1,7 @@
 const { parseSync, transformAsync, transformFromAstAsync } = require('@babel/core');
 const { minify } = require('terser');
 const bindTheme = require('./babel-theme-bindings');
+const privateDayjs = require('./babel-umd-dayjs');
 const privateImmer = require('./babel-umd-immer');
 const typeNamespaces = require('./babel-umd-types');
 const shareConstants = require('./babel-umd-constants');
@@ -211,6 +212,7 @@ module.exports = async function minifyUmd(chunk, filename, palettes) {
     plugins: [
       [bindTheme, { palettes }],
       typeNamespaces,
+      [privateDayjs, { modules: chunk.modules }],
       [privateImmer, { modules: chunk.modules }],
     ],
   });

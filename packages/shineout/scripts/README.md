@@ -53,3 +53,14 @@ can make Rollup create an extra frozen object. The modern build turns simple
 top-level const bindings into individual property reads and checks that the
 namespace stays out of the bundle. Keep the public `utils` export separate.
 Use `pnpm exec jest --runInBand hook-imports.spec.ts` to test the transform.
+
+The modern UMD includes a private copy of Day.js for DatePicker. The build
+recognizes the picker’s use of Day.js 1.11.9 and its seven plugins. Only
+`isoWeek` and `weekOfYear` call `diff`, both in weeks. The transform keeps
+the original offset and rounding logic and removes the other units and
+unused methods. The two computed lookups in `getDateInfo` and `changeDate`
+rely on the picker’s `DateMode` contract. Recheck these lookups when adding
+a mode. Changes to the dependency version, plugins, locales or use of
+Day.js instances can cause the build to retain the full implementation.
+Run `TZ=America/New_York pnpm exec jest --runInBand umd-dayjs.spec.ts` to
+cover the daylight saving transition as well as the fallback cases.
