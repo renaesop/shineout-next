@@ -7,7 +7,7 @@ import { useTreeContext } from './tree-context';
 import Icons from '../icons';
 import Spin from '../spin';
 import { useConfig } from '../config';
-import { useContext } from 'react';
+import { useContext, useMemo } from 'react';
 import { CommonClasses } from '../common/type';
 
 const NodeContent = <DataItem, Value extends KeygenResult[]>(
@@ -91,16 +91,30 @@ const NodeContent = <DataItem, Value extends KeygenResult[]>(
     return dataProps;
   };
 
+  const loadState = useMemo(() => ({ failed: false }), [id, data]);
   const handleNodeExpand = () => {
-    onToggle();
+    const load = loader && data[childrenKey] === undefined;
+    // A failed request leaves the branch expanded. Retry without closing it.
+    if (!load || !expanded || !loadState.failed) onToggle();
     onTriggered?.();
-    if (data[childrenKey] !== undefined) return;
-
-    if (loader) {
+    if (load && !fetching) {
+      loadState.failed = false;
       setFetching(true);
-      const result = loader(id, data) as any;
-      if (util.isPromise(result)) {
-        result.then(() => setFetching(false));
+      try {
+        const result = loader(id, data);
+        if (util.isPromise(result)) {
+          Promise.resolve(result).then(
+            () => setFetching(false),
+            () => {
+              loadState.failed = true;
+              setFetching(false);
+            },
+          );
+        }
+      } catch (error) {
+        loadState.failed = true;
+        setFetching(false);
+        throw error;
       }
     }
   };

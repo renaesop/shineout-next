@@ -9,18 +9,17 @@ const Root = <DataItem, Value extends KeygenResult[]>(props: TreeRootProps<DataI
   const { jssStyle, rootStyle } = props;
   const treeStyle = jssStyle?.tree() || ({} as TreeClasses);
 
+  const { data, childrenKey } = props;
+  const hasLoader = !!props.loader;
   const notTree = useMemo(() => {
-    if (!props.data) return true;
-
-    return props.data.every((item) => {
+    if (!data) return true;
+    return data.every((item) => {
       if (!item) return true;
-      if (!item[props.childrenKey]) return !props.loader;
-      if (item[props.childrenKey] === null) return true;
-      if (Array.isArray(item[props.childrenKey]) && (item[props.childrenKey] as []).length === 0)
-        return true;
-      return false;
+      const children = item[childrenKey];
+      if (children === undefined) return !hasLoader;
+      return children === null || (Array.isArray(children) && children.length === 0);
     });
-  }, [props.data]);
+  }, [data, childrenKey, hasLoader]);
   const rootClass = classNames(treeStyle.root, notTree && treeStyle.notTree);
   return (
     <TreeList options={props} data={props.data} expanded className={rootClass} style={rootStyle} />

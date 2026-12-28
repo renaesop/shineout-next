@@ -76,3 +76,54 @@ it('keeps root styles and child list classes on their own levels', () => {
   expect(screen.getByText('Parent').closest('.soui-tree-children')).toHaveClass('below-a');
   expect(container.querySelector('.below-a')).not.toHaveStyle({ paddingLeft: '19px' });
 });
+
+it('updates root indentation when only the loader or children key changes', () => {
+  const rows = [{ code: 'r', label: 'Top', nodes: [{ code: 's', label: 'Sub' }] }];
+  const loader = jest.fn();
+  const onClick = jest.fn();
+  const view = (load: boolean, nested: boolean) => (
+    <Tree
+      data={rows}
+      keygen='code'
+      renderItem='label'
+      childrenKey={nested ? 'nodes' : undefined}
+      onClick={onClick}
+      loader={load ? loader : undefined}
+    />
+  );
+  const { container, rerender } = render(view(false, false));
+  const root = container.querySelector('.soui-tree-root');
+  expect(root).toHaveClass('soui-tree-not-tree');
+  rerender(view(true, false));
+  expect(root).not.toHaveClass('soui-tree-not-tree');
+  rerender(view(false, false));
+  expect(root).toHaveClass('soui-tree-not-tree');
+  rerender(view(false, true));
+  expect(root).not.toHaveClass('soui-tree-not-tree');
+  fireEvent.click(container.querySelector('.soui-tree-icon')!);
+  fireEvent.click(screen.getByText('Sub'));
+  expect(onClick).toHaveBeenCalledWith(
+    { code: 's', label: 'Sub' },
+    's',
+    expect.objectContaining({ path: ['r'], indexPath: [0, 0] }),
+  );
+  expect(loader).not.toHaveBeenCalled();
+});
+
+it('keeps explicit empty children unindented even with a loader', () => {
+  const loader = jest.fn();
+  const { container } = render(
+    <Tree
+      data={[
+        { id: 'a', children: null },
+        { id: 'b', children: [] },
+      ]}
+      keygen='id'
+      renderItem='id'
+      loader={loader}
+    />,
+  );
+  expect(container.querySelector('.soui-tree-root')).toHaveClass('soui-tree-not-tree');
+  expect(container.querySelector('.soui-tree-icon')).toBeNull();
+  expect(loader).not.toHaveBeenCalled();
+});
