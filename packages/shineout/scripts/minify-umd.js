@@ -20,6 +20,32 @@ function notices(source, comments) {
     .join('\n');
 }
 
+// Repeated destructuring and calls compress better when the same source
+// name tends to get the same short name across components. Record its usual
+// position without reserving the name or changing any other scope.
+function localPositions(ast) {
+  const positions = new Map();
+  ast.walk({
+    _visit(node, descend) {
+      if (Array.isArray(node.argnames) && node.parent_scope?.parent_scope?.parent_scope) {
+        let index = 0;
+        for (const name of node.variables.keys()) {
+          if (!positions.has(name)) positions.set(name, []);
+          positions.get(name).push(index++);
+        }
+      }
+      descend?.call(node);
+    },
+  });
+  const typical = new Map();
+  for (const [name, ranks] of positions) {
+    if (ranks.length < 10) continue;
+    ranks.sort((a, b) => a - b);
+    typical.set(name, ranks[Math.floor(ranks.length / 2)]);
+  }
+  return typical;
+}
+
 // The pinned Terser 5 AST lets us order name allocation without moving
 // declarations or rewriting any references. Terser still handles shadowing,
 // reserved words, closed-over variables and the original source locations.
@@ -45,6 +71,7 @@ async function mangleLocals(code, sheetHelpers) {
   }
 
   ast.figure_out_scope();
+  const positions = localPositions(ast);
   ast.walk({
     _visit(node, descend) {
       if (Array.isArray(node.argnames)) {
@@ -77,6 +104,17 @@ async function mangleLocals(code, sheetHelpers) {
             return factory && count < 50 ? 0 : count;
           };
           locals.sort((a, b) => score(b) - score(a));
+          if (!factory) {
+            // Keep reference frequency dominant. The 3:2 weighting and the
+            // minimum of ten functions were measured on the complete bundle.
+            const ranks = new Map();
+            locals.forEach((local, index) => {
+              const position = positions.get(local.name);
+              const target = position === undefined ? index : Math.max(0, position - keep);
+              ranks.set(local, 3 * index + 2 * target);
+            });
+            locals.sort((a, b) => ranks.get(a) - ranks.get(b));
+          }
           for (const local of locals) node.variables.delete(local.name);
           for (const local of locals) node.variables.set(local.name, local);
         }

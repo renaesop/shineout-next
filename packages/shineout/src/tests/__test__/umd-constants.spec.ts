@@ -932,4 +932,48 @@ describe('Standalone UMD local names', () => {
     expect(read(-2)).toEqual([16, -2, 7]);
     expect(read(3)).toEqual([1, 2, 3, 4, 5, 6, 7, 19]);
   });
+
+  it('preserves per-function bindings when recurring names occupy different positions', async () => {
+    const readers = Array.from({ length: 12 }, (_, index) => {
+      const fields = index === 0 ? 'caption, total, item' : 'item, caption, total';
+      return `
+        exports.read${index} = function (data) {
+          const { a, b, c, d, ${fields}, label, count } = data;
+          return (input = caption) => [a, b, c, d, input, item, label, total + count, ${index}];
+        };
+      `;
+    });
+    const { code } = await bundle(`
+      (function(root, factory) { root.Shineout = factory(); })(globalThis, function() {
+        'use strict';
+        var Shineout = (function(exports) {
+          // Keep the readers nested even when Terser inlines the outer IIFE.
+          exports.make = function () {
+            const exports = {};
+            ${readers.join('\n')}
+            return exports;
+          };
+          return exports;
+        })({});
+        return Shineout;
+      });
+    `);
+    const lib = evaluate(code).make();
+    const data = {
+      a: 7,
+      b: 9,
+      c: 1,
+      d: 2,
+      caption: 'red',
+      item: 'blue',
+      label: 'first',
+      total: 8,
+      count: 5,
+    };
+    const first = lib.read0(data);
+    const last = lib.read11({ ...data, caption: 'green', total: 12, label: 'last' });
+    expect(first()).toEqual([7, 9, 1, 2, 'red', 'blue', 'first', 13, 0]);
+    expect(last()).toEqual([7, 9, 1, 2, 'green', 'blue', 'last', 17, 11]);
+    expect(first('local')).toEqual([7, 9, 1, 2, 'local', 'blue', 'first', 13, 0]);
+  });
 });
