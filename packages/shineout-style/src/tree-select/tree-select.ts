@@ -1,4 +1,4 @@
-import { resultInput, resultStyles, tagStyles } from '../select/result-styles';
+import { innerTitleStyles, resultInput, resultStyles, tagStyles } from '../select/result-styles';
 import token, { getTokenName } from '@sheinx/theme';
 import { JsStyles } from '../jss-style';
 import border, { selectBorderToken } from '../input/input-border';
@@ -19,25 +19,7 @@ const treeSelectStyle: JsStyles<TreeSelectClassType> = {
     cursor: 'pointer',
     ...wrapper,
 
-    '&$wrapperInnerTitle': {
-      '& $placeholder,$ellipsis,$space,input': {
-        marginTop: 0,
-        marginBottom: 0,
-      },
-      '& $tag': {
-        marginTop: 0,
-        marginBottom: token.selectInnerTitleMarginY,
-        paddingTop: 0,
-        paddingBottom: 0,
-        border: 'none',
-      },
-      '&$wrapperSmall $tag': {
-        marginBottom: 2,
-      },
-      '&$wrapperLarge $tag': {
-        marginBottom: 2,
-      },
-    },
+    ...innerTitleStyles(),
     '&$wrapperSmall': {
       '& $tag': {
         marginTop: 1,

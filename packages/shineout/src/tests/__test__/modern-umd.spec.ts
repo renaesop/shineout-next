@@ -55,6 +55,35 @@ describe('Modern UMD styles', () => {
     },
   );
 
+  it('keeps separate inner title and size rules for each picker', () => {
+    // Check the exported objects before handleStyle clones the rules for JSS.
+    const { selectStyle, treeSelectStyle, cascaderStyle } =
+      require('@sheinx/shineout-style') as typeof import('@sheinx/shineout-style');
+    const tags = new Set<unknown>();
+    for (const rules of [selectStyle, treeSelectStyle, cascaderStyle]) {
+      const wrapper = rules.wrapper as Record<string, Record<string, unknown>>;
+      const inner = wrapper['&$wrapperInnerTitle'];
+      expect(inner).toEqual({
+        '& $placeholder,$ellipsis,$space,input': { marginTop: 0, marginBottom: 0 },
+        '& $tag': {
+          marginTop: 0,
+          marginBottom: 'var(--soui-select-inner-title-margin-y,var(--soui-spacing-2,2px))',
+          paddingTop: 0,
+          paddingBottom: 0,
+          border: 'none',
+        },
+        '&$wrapperSmall $tag': { marginBottom: 2 },
+        '&$wrapperLarge $tag': { marginBottom: 2 },
+      });
+      expect(wrapper['&$wrapperSmall']).toMatchObject({
+        '& $tag': { marginTop: 1, marginBottom: 1, border: 'none' },
+        '& $placeholder,$ellipsis,$space,input': { marginTop: 0, marginBottom: 0 },
+      });
+      tags.add(inner['& $tag']);
+    }
+    expect(tags.size).toBe(3);
+  });
+
   it.each(['tooltip', 'popover'])(
     'keeps the %s animation origins and transform fallbacks',
     (name) => {
