@@ -168,7 +168,7 @@ module.exports = async function minifyUmd(chunk, filename, palettes) {
     minified: true,
     sourceMaps: true,
     inputSourceMap: compact.map,
-    plugins: [shareConstants],
+    plugins: [[shareConstants, { theme: bound.metadata.theme }]],
   });
   // A second compression pass would inline the strings again.
   const renamed = await mangleLocals(shared.code, shared.metadata.sheetHelpers);

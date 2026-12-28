@@ -1,3 +1,4 @@
+const styleParams = require('./umd-style-params');
 const groupFunctions = require('./umd-functions');
 const { singleCount } = require('./umd-identifiers');
 
@@ -98,7 +99,9 @@ module.exports = ({ types: t }) => ({
         }
       }
       if (!identifiers.has('eval')) {
-        state.file.metadata.sheetHelpers = groupFunctions(factory, state.file.code, t);
+        const helpers = groupFunctions(factory, state.file.code, t);
+        state.file.metadata.sheetHelpers = helpers;
+        state.file.metadata.styleParams = styleParams(factory, state.opts.theme, helpers, t);
       }
       if (declarations.length)
         factory.get('body').unshiftContainer('body', t.variableDeclaration('const', declarations));

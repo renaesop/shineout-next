@@ -174,6 +174,10 @@ module.exports = ({ types: t, template }) => {
         );
         path.parentPath.insertAfter(statements);
         state.file.metadata.themeBindings = fields.size;
+        state.file.metadata.theme = {
+          set: set.name,
+          names: new Set(Array.from(fields.values(), (id) => id.name)),
+        };
       },
     },
   };
