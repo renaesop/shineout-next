@@ -29,6 +29,7 @@ module.exports = ({ types: t, template }) => {
         parent.isObjectProperty() &&
         parent.parentPath.isObjectExpression()) ||
       parent.isTemplateLiteral() ||
+      parent.isConditionalExpression() ||
       (parent.isCallExpression() && member.listKey === 'arguments') ||
       (parent.isVariableDeclarator() && member.key === 'init') ||
       (parent.isAssignmentPattern() && member.key === 'right') ||

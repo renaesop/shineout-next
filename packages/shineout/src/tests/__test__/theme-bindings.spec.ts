@@ -83,6 +83,41 @@ describe('standalone theme bindings', () => {
     expect(value.style.caption).toBe('var-green');
   });
 
+  it('keeps conditional reads in callbacks live without disabling static bindings', () => {
+    const { count, value } = compile(
+      initializer +
+        `
+      const style = {
+        initial: Tokens.title,
+        color: (active) => active ? Tokens.title : Tokens.border,
+      };
+    `,
+    );
+    expect(count).toBe(1);
+    expect(value.style.initial).toBe('var-green');
+    expect(value.style.color(true)).toBe('var-green');
+    expect(value.style.color(false)).toBe('var-blue');
+    value.variables.title = 'updated';
+    value.variables.border = 'idle';
+    expect(value.style.color(true)).toBe('updated');
+    expect(value.style.color(false)).toBe('idle');
+    expect(value.style.initial).toBe('var-green');
+  });
+
+  it('binds conditional values at initialization and only evaluates the selected branch', () => {
+    const { count, value } = compile(
+      initializer +
+        `
+      const style = {
+        title: Tokens.title ? Tokens.title : missing(),
+        edge: false ? missing() : Tokens.border,
+      };
+    `,
+    );
+    expect(count).toBe(2);
+    expect(value.style).toEqual({ title: 'var-green', edge: 'var-blue' });
+  });
+
   it('passes the same lookup into the variable store without a second default', () => {
     const { value, count } = compile(
       initializer.replace("gap: 'small'", "gap: 'accent'") + 'const style = {gap: Tokens.gap};',
