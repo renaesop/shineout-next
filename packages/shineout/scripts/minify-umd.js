@@ -47,6 +47,65 @@ function localPositions(ast) {
   return typical;
 }
 
+// Keeping a local spelling can turn both { name: x } and its destructuring
+// counterpart into { name }. Score each binding separately: another component
+// may use the same prop name many times outside an object.
+function shorthandNames(ast) {
+  const uses = new Map();
+  ast.walk({
+    _visit(node, descend) {
+      if (
+        node.TYPE === 'ObjectKeyVal' &&
+        typeof node.key === 'string' &&
+        node.key !== '__proto__'
+      ) {
+        const value = node.value.TYPE === 'DefaultAssign' ? node.value.left : node.value;
+        const local = value.thedef;
+        if (
+          value.name === node.key &&
+          local?.scope.parent_scope?.parent_scope?.parent_scope &&
+          local.name.length >= 4 &&
+          local.orig.length === 1 &&
+          ['SymbolConst', 'SymbolLet', 'SymbolFunarg'].includes(local.orig[0].TYPE)
+        ) {
+          if (!uses.has(local)) uses.set(local, []);
+          uses.get(local).push({ node, value });
+        }
+      }
+      descend?.call(node);
+    },
+  });
+
+  const kept = new Set();
+  for (const [local, entries] of uses) {
+    // The weights were measured on the complete gzip output. Repeated
+    // destructuring lists benefit more from shorthand than individual props.
+    const props = entries.filter(({ value }) => value.TYPE === 'SymbolRef').length;
+    const patterns = entries.length - props;
+    const other = local.references.length + 1 - entries.length;
+    if (other * (local.name.length - 1) > 16 * patterns + 4 * props) continue;
+    local.mangled_name = local.name;
+    kept.add(local.name);
+    // Terser prints just the key for shorthand. Map that token to the
+    // binding, including the left side of a default parameter.
+    for (const { node, value } of entries) node.start = value.start;
+  }
+  // A generated name in this or an outer scope must never capture a
+  // retained binding. Filter the shared candidate sequence in every scope,
+  // without preventing Terser from renaming other bindings of that spelling.
+  const available = [];
+  let index = 0;
+  return {
+    get(n) {
+      while (available.length <= n) {
+        const name = identifiers.get(index++);
+        if (!kept.has(name)) available.push(name);
+      }
+      return available[n];
+    },
+  };
+}
+
 // The pinned Terser 5 AST lets us order name allocation without moving
 // declarations or rewriting any references. Terser still handles shadowing,
 // reserved words, closed-over variables and the original source locations.
@@ -124,7 +183,7 @@ async function mangleLocals(code, sheetHelpers) {
     },
   });
   ast.mangle_names({
-    nth_identifier: identifiers,
+    nth_identifier: shorthandNames(ast),
     reserved: [
       'jssStyle',
       'semClass',

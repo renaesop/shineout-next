@@ -262,6 +262,124 @@ describe('Standalone UMD constants', () => {
   });
 });
 
+describe('Local UMD shorthand names', () => {
+  const input = `
+    (function(root, factory) { root.Shineout = factory(); })(globalThis, function() {
+      'use strict';
+      var Shineout = (function(exports) {
+        exports.create = function() {
+          return {
+            copy(data) {
+              const { caption = 'blank', nested: { width }, ...rest } = data;
+              return { caption, width, rest, read: () => caption };
+            },
+            edit(caption) {
+              return [caption + 1, caption + 2, caption + 3, caption + 4, caption + 5, {caption}];
+            }
+          };
+        };
+        return exports;
+      })({});
+      return Shineout;
+    });
+  `;
+
+  it('keeps shorthand on a local binding without reserving the same name in another function', async () => {
+    const { code } = await bundle(input);
+    expect(code).toContain('{caption,width,rest,read:');
+    expect(code).toMatch(/\{caption:[a-zA-Z$_]\}/);
+    const lib = evaluate(code).create();
+    const visits: string[] = [];
+    const item = lib.copy({
+      get caption() {
+        visits.push('caption');
+        return 'A';
+      },
+      get nested() {
+        visits.push('nested');
+        return { width: 80 };
+      },
+      extra: 17,
+    });
+    expect(visits).toEqual(['caption', 'nested']);
+    expect(item.read()).toBe('A');
+    expect(item.width).toBe(80);
+    expect(item.rest).toEqual({ extra: 17 });
+    expect(lib.copy({ nested: { width: 0 } }).caption).toBe('blank');
+    expect(lib.edit(3)).toEqual([4, 5, 6, 7, 8, { caption: 3 }]);
+  });
+
+  it('maps shorthand declarations and default values to the identifier line', async () => {
+    const code = [
+      'var Shineout = function(host){',
+      '  return function make(){',
+      '    return function copy(data) {',
+      '      const {',
+      'caption,',
+      'width=0',
+      '      } = data;',
+      '      return {',
+      'caption,',
+      'width',
+      '      };',
+      '    };',
+      '  };',
+      '};',
+    ].join('\n');
+    const map = JSON.stringify({
+      version: 3,
+      sources: ['input.js'],
+      sourcesContent: [code],
+      names: [],
+      mappings: 'AAAA' + ';AACA'.repeat(13),
+    });
+    const output: { code: string; map: string } = await minifyUmd({ code, map }, 'out.js');
+    expect(output.code).toContain('{caption,width=0}');
+    expect(output.code).toContain('{caption,width}');
+    const source = new SourceMap(JSON.parse(output.map));
+    const hits = Array.from(output.code.matchAll(/caption|width/g));
+    expect(hits).toHaveLength(4);
+    [4, 5, 8, 9].forEach((line, i) => {
+      expect(source.findEntry(0, hits[i].index!)).toMatchObject({
+        originalSource: 'input.js',
+        originalLine: line,
+        originalColumn: 0,
+      });
+    });
+  });
+
+  it('excludes a retained spelling from short names even in an enclosing function', async () => {
+    const ids = require('../../../scripts/umd-identifiers');
+    const get = ids.get;
+    const spy = jest
+      .spyOn(ids, 'get')
+      .mockImplementation((i: unknown) => (i === 0 ? 'caption' : get(Number(i) - 1)));
+    try {
+      const { code } = await bundle(`
+        (function(root, factory) { root.Shineout = factory(); })(globalThis, function() {
+          'use strict';
+          var Shineout = (function(exports) {
+            exports.create = function(outer) {
+              return function read({ caption = 'blank' }) {
+                return { caption, first: outer, both: () => [outer, caption] };
+              };
+            };
+            return exports;
+          })({});
+          return Shineout;
+        });
+      `);
+      expect(spy).toHaveBeenCalledWith(0);
+      expect(code).toContain('{caption,first:');
+      const read = evaluate(code).create('outside');
+      expect(read({ caption: 'inside' }).both()).toEqual(['outside', 'inside']);
+      expect(read({}).first).toBe('outside');
+    } finally {
+      spy.mockRestore();
+    }
+  });
+});
+
 it('assigns distinct identifier candidates when crossing length boundaries', () => {
   const identifiers = require('../../../scripts/umd-identifiers');
   const names = Array.from({ length: 75000 }, (_, i) => identifiers.get(i));
@@ -714,14 +832,17 @@ describe('Standalone UMD function order', () => {
 
 describe('Standalone UMD local names', () => {
   it('gives a frequently read local a short name without moving its getter', async () => {
-    const fields = Array.from({ length: 60 }, (_, i) => 'field' + i).join(',');
+    // Use aliases so the 60 other bindings still compete for short names.
+    // Shorthand properties could otherwise leave every short name to hotValue.
+    const locals = Array.from({ length: 60 }, (_, i) => 'item' + i);
+    const fields = locals.map((name, i) => 'field' + i + ':' + name).join(',');
     const { code } = await bundle(`
       (function(root, factory) { root.Shineout = factory(root.host); })(globalThis, function(host) {
         'use strict';
         var Shineout = (function(exports, host) {
           exports.read = function(data) {
             const { ${fields}, hotValue } = data;
-            return [[${fields}], hotValue, hotValue, hotValue, hotValue];
+            return [[${locals.join(',')}], hotValue, hotValue, hotValue, hotValue];
           };
           return exports;
         })({}, host);
