@@ -25,26 +25,12 @@ initPlaceElement();
 const Node = <DataItem, Value extends KeygenResult[]>(
   props: TreeSimpleNodeProps<DataItem, Value>,
 ) => {
+  const { options, id, data, index, listComponent: List } = props;
   const {
     jssStyle,
-    id,
-    data,
-    line,
-    isControlled,
-    index,
-    renderItem,
-    parentClickExpand,
-    doubleClickExpand,
-    iconClass,
+    childrenKey,
     leafClass,
     nodeClass,
-    contentClass,
-    expandIcons,
-    keygen,
-    mode,
-    childrenKey,
-    inlineNode,
-    highlight,
     dragSibling,
     dragHoverExpand,
     dragImageSelector,
@@ -52,17 +38,13 @@ const Node = <DataItem, Value extends KeygenResult[]>(
     childrenClass,
     bindNode,
     loader,
-    onChange,
-    onNodeClick,
     onToggle,
     onDrop,
     onDragOver,
     onDragLeave,
     onDragStart,
     onDragEnd,
-    listComponent: List,
-    actionOnClick,
-  } = props;
+  } = options;
 
   initPlaceElement();
   const config = useConfig();
@@ -106,8 +88,6 @@ const Node = <DataItem, Value extends KeygenResult[]>(
   if (placeElement) {
     placeElement.className = contentStyle.placement;
   }
-
-  const handleFetch = () => {};
 
   const handleToggle = () => {
     const nextExpanded = !expanded;
@@ -220,51 +200,6 @@ const Node = <DataItem, Value extends KeygenResult[]>(
     if (onDragLeave) onDragLeave(e, data);
   };
 
-  const getChildrenListProps = () => {
-    return {
-      id,
-      keygen,
-      jssStyle,
-      renderItem,
-      expandIcons,
-
-      iconClass,
-      leafClass,
-      nodeClass,
-      isControlled,
-      contentClass,
-      parentClickExpand,
-      doubleClickExpand,
-      expanded,
-      line,
-      data: children,
-      mode,
-      index,
-      loader,
-      inlineNode,
-      highlight,
-      onDrop,
-      onChange,
-      onToggle,
-      onNodeClick,
-      onDragOver,
-      onDragLeave,
-      onDragStart,
-      onDragEnd,
-
-      bindNode,
-      childrenClassName: util.isFunc(childrenClass) ? childrenClass?.(data) : childrenClass,
-      childrenKey,
-      childrenClass,
-      dragSibling,
-      dragHoverExpand,
-      dragImageStyle,
-      dragImageSelector,
-
-      actionOnClick,
-    };
-  };
-
   const getDropProps = () => {
     const dropEvents = {};
 
@@ -280,42 +215,34 @@ const Node = <DataItem, Value extends KeygenResult[]>(
     return dropEvents;
   };
   return (
-    <div {...getDropProps()} ref={element} className={rootClass} style={treeSemStyle?.('node')} dir={config.direction}>
+    <div
+      {...getDropProps()}
+      ref={element}
+      className={rootClass}
+      style={treeSemStyle?.('node')}
+      dir={config.direction}
+    >
       <TreeContent
-        virtual={false}
-        jssStyle={jssStyle}
-        isControlled={isControlled}
+        options={options}
         id={id}
-        line={line}
         data={data}
-        mode={mode}
-        contentClass={contentClass}
         active={active}
         fetching={fetching}
         expanded={expanded}
-        keygen={keygen}
-        bindNode={bindNode}
         bindContent={content}
-        childrenKey={childrenKey}
-        renderItem={renderItem}
-        iconClass={iconClass}
-        leafClass={leafClass}
-        expandIcons={expandIcons}
-        parentClickExpand={parentClickExpand}
-        doubleClickExpand={doubleClickExpand}
-        loader={loader}
-        inlineNode={inlineNode}
-        highlight={highlight}
         setFetching={setFetching}
-        onChange={onChange}
-        onFetch={handleFetch}
-        onNodeClick={onNodeClick}
         onTriggered={onTriggered}
         onDragOver={handleDragOver}
         onToggle={handleToggle}
-        actionOnClick={actionOnClick}
-      ></TreeContent>
-      {hasChildren && createElement(List, getChildrenListProps())}
+      />
+      {hasChildren &&
+        createElement(List, {
+          id,
+          options,
+          expanded,
+          data: children,
+          childrenClassName: util.isFunc(childrenClass) ? childrenClass(data) : childrenClass,
+        })}
     </div>
   );
 };

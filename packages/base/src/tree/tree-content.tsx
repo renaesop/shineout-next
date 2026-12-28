@@ -1,5 +1,5 @@
 import classNames from 'classnames';
-import { KeygenResult, util, useRender } from '@sheinx/hooks';
+import { FilterContext, KeygenResult, util, useRender } from '@sheinx/hooks';
 import { TreeClasses } from './tree.type';
 import { TreeContextProps } from './tree-content.type';
 import Checkbox from './tree-checkbox';
@@ -7,7 +7,6 @@ import { useTreeContext } from './tree-context';
 import Icons from '../icons';
 import Spin from '../spin';
 import { useConfig } from '../config';
-import { FilterContext} from '@sheinx/hooks';
 import { useContext } from 'react';
 import { CommonClasses } from '../common/type';
 
@@ -15,36 +14,46 @@ const NodeContent = <DataItem, Value extends KeygenResult[]>(
   props: TreeContextProps<DataItem, Value>,
 ) => {
   const {
-    jssStyle,
+    options,
     id,
     virtual,
     level = 0,
     active,
     data,
+    expanded,
+    fetching,
+    bindContent,
+    setFetching,
+    onToggle,
+    onDragOver,
+    onTriggered,
+  } = props;
+  const {
+    jssStyle,
     line,
     iconClass,
     contentClass: contentClassProp,
     expandIcons,
     renderItem,
-    expanded,
-    fetching,
     inlineNode,
     childrenKey,
     parentClickExpand,
     doubleClickExpand,
-    bindContent,
     highlight,
-    setFetching,
     loader,
     onChange,
-    onToggle,
-    onDragOver,
     onNodeClick,
-    onTriggered,
     actionOnClick,
-  } = props;
+  } = options;
   const forceUpdate = useRender();
-  const { isDisabled, bindUpdate, size, leafIcon, semClass: treeSemClass, semStyle: treeSemStyle } = useTreeContext();
+  const {
+    isDisabled,
+    bindUpdate,
+    size,
+    leafIcon,
+    semClass: treeSemClass,
+    semStyle: treeSemStyle,
+  } = useTreeContext();
   const config = useConfig();
   const disabled = isDisabled(id);
 
@@ -83,8 +92,8 @@ const NodeContent = <DataItem, Value extends KeygenResult[]>(
   };
 
   const handleNodeExpand = () => {
-    onToggle?.(id);
-    onTriggered?.()
+    onToggle();
+    onTriggered?.();
     if (data[childrenKey] !== undefined) return;
 
     if (loader) {
@@ -103,7 +112,7 @@ const NodeContent = <DataItem, Value extends KeygenResult[]>(
     if (onChange) {
       onChange(getValue() as Value, id);
     }
-  }
+  };
   const checked = getChecked(id);
 
   const handleNodeClick = () => {
@@ -113,8 +122,8 @@ const NodeContent = <DataItem, Value extends KeygenResult[]>(
       onNodeClick(data, id);
     }
 
-    if(!actionOnClick) return;
-    if(actionOnClick.indexOf('expand') > -1) {
+    if (!actionOnClick) return;
+    if (actionOnClick.indexOf('expand') > -1) {
       handleNodeExpand();
     }
     if (actionOnClick.indexOf('check') > -1) {
@@ -131,7 +140,7 @@ const NodeContent = <DataItem, Value extends KeygenResult[]>(
   const renderLoading = () => {
     return (
       <span
-        style={ virtual ? { left: (level - 1) * 24 } : undefined}
+        style={virtual ? { left: (level - 1) * 24 } : undefined}
         className={contentStyle.iconWrapper}
         data-expanded={expanded}
         data-icon={hasExpandIcons}
@@ -151,46 +160,24 @@ const NodeContent = <DataItem, Value extends KeygenResult[]>(
       ? Icons.tree.LineExpand
       : Icons.tree.LineCollapse;
 
-    let indicator: React.ReactNode;
-
-    if (line) {
-      indicator = (
+    const indicator = (
+      <span
+        style={!line && virtual ? { left: (level - 1) * 24 } : undefined}
+        className={contentStyle.iconWrapper}
+        data-expanded={expanded}
+        data-icon={hasExpandIcons}
+        dir={config.direction}
+      >
         <span
-          className={contentStyle.iconWrapper}
-          data-expanded={expanded}
-          data-icon={hasExpandIcons}
+          className={classNames(contentStyle.icon, iconClass, treeSemClass?.('icon'))}
+          onClick={handleNodeExpand}
           dir={config.direction}
+          style={treeSemStyle?.('icon')}
         >
-          <span
-            className={classNames(contentStyle.icon, iconClass, treeSemClass?.('icon'))}
-            onClick={handleNodeExpand}
-            dir={config.direction}
-            style={treeSemStyle?.('icon')}
-          >
-            {util.isFunc(icon) ? icon(data) : icon}
-          </span>
+          {util.isFunc(icon) ? icon(data) : line || hasExpandIcons ? icon : Icons.tree.Expand}
         </span>
-      );
-    } else {
-      indicator = (
-        <span
-          style={ virtual ? { left: (level - 1) * 24 } : undefined}
-          className={contentStyle.iconWrapper}
-          data-expanded={expanded}
-          data-icon={hasExpandIcons}
-          dir={config.direction}
-        >
-          <span
-            className={classNames(contentStyle.icon, iconClass, treeSemClass?.('icon'))}
-            onClick={handleNodeExpand}
-            dir={config.direction}
-            style={treeSemStyle?.('icon')}
-          >
-            {util.isFunc(icon) ? icon(data) : hasExpandIcons ? icon : Icons.tree.Expand}
-          </span>
-        </span>
-      );
-    }
+      </span>
+    );
 
     if (children && children.length > 0) return indicator;
     if (Array.isArray(children) || children === null) return null;
@@ -204,14 +191,11 @@ const NodeContent = <DataItem, Value extends KeygenResult[]>(
       } else if (util.isFunc(leafIcon)) {
         $iconContent = leafIcon(data);
       } else {
-        $iconContent = leafIcon
+        $iconContent = leafIcon;
       }
 
       return (
-        <span
-          className={contentStyle.iconWrapper}
-          dir={config.direction}
-        >
+        <span className={contentStyle.iconWrapper} dir={config.direction}>
           <span
             className={classNames(contentStyle.icon, iconClass, treeSemClass?.('icon'))}
             dir={config.direction}
@@ -220,7 +204,7 @@ const NodeContent = <DataItem, Value extends KeygenResult[]>(
             {$iconContent}
           </span>
         </span>
-      )
+      );
     }
 
     return null;
