@@ -64,3 +64,18 @@ a mode. Changes to the dependency version, plugins, locales or use of
 Day.js instances can cause the build to retain the full implementation.
 Run `TZ=America/New_York pnpm exec jest --runInBand umd-dayjs.spec.ts` to
 cover the daylight saving transition as well as the fallback cases.
+
+The final naming pass uses the 32 KiB gzip window to estimate which
+equal-length ASCII names make adjacent code compress better. Its scratch
+arrays are reused between passes and stay on the build machine. Babel
+tracks the bindings and Terser checks the declaration offsets of the
+resulting references. The script keeps the original source map columns.
+As with other minified code, do not rely on a function's inferred name.
+
+Parameter initializers can refer to an outer variable even if the
+function body declares another variable with that name. In that case
+the build skips Terser's compression passes for the chunk. This preserves
+the order of reads and writes and can increase bundle size. Check the
+reported sizes after changes to default parameters. Run
+`pnpm exec jest --runInBand umd-local-names.spec.ts umd-constants.spec.ts`
+to test short names, parameter scopes and the gzip window boundary.

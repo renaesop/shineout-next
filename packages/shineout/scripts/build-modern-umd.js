@@ -9,6 +9,7 @@ const { nodeResolve } = require('@rollup/plugin-node-resolve');
 const replace = require('@rollup/plugin-replace');
 const { rollup } = require('rollup');
 const minifyUmd = require('./minify-umd');
+const localNames = require('./umd-local-names');
 const checkModernUmd = require('./check-modern-umd');
 const hookImports = require('./babel-hook-imports');
 const utilityImports = require('./umd-utilities');
@@ -228,7 +229,8 @@ async function build() {
     assert.ok(chunk.modules[staticReactJss], 'Expected the static style hook');
     assert.ok(!chunk.modules[styleHook], 'Unexpected dynamic react-jss hook');
     assert.ok(chunk.modules[staticPreset], 'Expected the static JSS preset');
-    const { code, map } = await minifyUmd(chunk, filename, palettes);
+    const { code: minified, map } = await minifyUmd(chunk, filename, palettes);
+    const code = await localNames(minified);
     checkModernUmd(code);
     const source = Buffer.from(code);
     // Let Zopfli choose block boundaries across the whole file.

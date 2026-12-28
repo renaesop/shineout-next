@@ -6,6 +6,7 @@ const privateImmer = require('./babel-umd-immer');
 const typeNamespaces = require('./babel-umd-types');
 const shareConstants = require('./babel-umd-constants');
 const identifiers = require('./umd-identifiers');
+const { protectParameters } = require('./umd-local-names');
 
 const parser = { sourceType: 'script', configFile: false, babelrc: false };
 
@@ -212,13 +213,16 @@ module.exports = async function minifyUmd(chunk, filename, palettes) {
     plugins: [
       [bindTheme, { palettes }],
       typeNamespaces,
+      protectParameters,
       [privateDayjs, { modules: chunk.modules }],
       [privateImmer, { modules: chunk.modules }],
     ],
   });
   const compact = await minify(bound.code, {
     ecma: 2020,
-    compress: { passes: 3 },
+    // Terser can discard the outer binding or move a read past a write
+    // when a parameter initializer refers to a name shadowed in the body.
+    compress: bound.metadata.keepParameterBindings ? false : { passes: 3 },
     mangle: false,
     // Keep separate source locations for keys and values until the final pass.
     format: { comments: false, shorthand: false },
