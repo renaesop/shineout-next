@@ -36,6 +36,8 @@ function checkModernUmd(source) {
   }
   assert.ok(!source.includes('chai/deep-eql__'), 'Unexpected legacy WeakMap fallback');
 
+  assert.ok(!source.includes('__$immer_state'), 'Unexpected legacy Immer fallback');
+
   // A bundled React 18 JSX runtime reads this private field at startup.
   assert.ok(!source.includes('ReactCurrentOwner'), 'JSX must use the supplied React instance');
 
@@ -97,6 +99,17 @@ function checkModernUmd(source) {
     const tagged = (tag) => Object.assign([], { [Symbol.toStringTag]: tag });
     assert.equal(same(tagged('Alpha'), tagged('Beta')), false);
     assert.equal(same(new Uint8Array([1, 2]), new Uint8Array([1, 3])), false);
+    // Exercise the bundled Immer producer on frozen input from another realm.
+    const row = Object.freeze({ id: 'root', children: Object.freeze([]) });
+    const rows = Object.freeze([row]);
+    const filtered = { data: rows, childrenKey: 'children', getKey: (item) => item.id };
+    const raw = { getDataById: () => ({ children: [{ id: 'leaf' }] }) };
+    const merge = lib.utils.tree.mergeFilteredTree;
+    assert.equal(merge(filtered, raw, []), rows);
+    const merged = merge({ ...filtered, getDataById: () => undefined }, raw, ['root']);
+    assert.equal(merged[0].children[0].id, 'leaf');
+    assert.equal(merged[0].children.length, 1);
+    assert.equal(row.children.length, 0);
     assert.deepEqual(Reflect.ownKeys(lib.TYPE), [...components, Symbol.toStringTag]);
     const types = components.map((name) => {
       const entry = lib.TYPE[name];
