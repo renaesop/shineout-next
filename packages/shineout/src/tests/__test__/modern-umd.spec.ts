@@ -410,6 +410,19 @@ describe('Modern UMD styles', () => {
     );
   });
 
+  it('keeps the drag indicator color above the default SVG color without hover', () => {
+    const css = sheet('upload');
+    const item = 'span.test-dropItem[data-soui-dragover="true"]';
+    const icons = `${item} .test-handler *, ${item} .test-imageHandler *, ${item} .test-imageResult *`;
+    expect(declarationsFor(css, icons)).toContain(
+      'color: var(--soui-upload-image-handler-hover-font-color,var(--soui-brand-5,#429AFF));',
+    );
+    const normal = '.test-wrapperDrop:not(.test-wrapperDisabled) .test-handler svg {';
+    expect(css).toContain(normal);
+    expect(css.indexOf(icons)).toBeGreaterThan(css.indexOf(normal));
+    expect(css).not.toContain(':not(wrapperDisabled)');
+  });
+
   it('uses the outline separator on secondary buttons and preserves its position', () => {
     const css = sheet('button-group');
     const rule = css.match(/\.soui-button-secondary::before \{[^}]+\}/g);

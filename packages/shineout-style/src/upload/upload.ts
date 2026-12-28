@@ -342,7 +342,8 @@ const uploadStyle: JsStyles<UploadClassType> = {
     },
   },
   dropItem: {
-    ':not(wrapperDisabled) &[data-soui-dragover="true"]': {
+    // 拖拽时可能没有 :hover，保留元素选择器的优先级以覆盖 handler svg 的默认颜色。
+    'span&[data-soui-dragover="true"]': {
       '& $handler, & $imageHandler, & $imageResult': {
         borderColor: 'transparent !important',
         color: token.uploadImageHandlerHoverFontColor,
