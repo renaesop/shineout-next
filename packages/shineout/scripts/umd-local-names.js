@@ -188,8 +188,8 @@ module.exports = async function localNames(code) {
   };
   // Start with free single letters. Then allow two locals in one scope to
   // trade names. Prefer stable choices when their neighborhoods overlap.
-  for (let round = 0; round < 24; round++) {
-    const swaps = round >= 12;
+  for (let round = 0; round < 28; round++) {
+    const swaps = round >= 14;
     score(savings, swaps);
     const proposals = [];
     for (const local of movable) {
@@ -206,7 +206,7 @@ module.exports = async function localNames(code) {
             gain += savings[(peer.slot + i) * 128 + name.charCodeAt(i)] - peer.bias;
           }
           if (
-            gain > 1.5 &&
+            gain > 1.1 &&
             !reserved.has(next) &&
             t.isValidIdentifier(next) &&
             available(local, next) &&

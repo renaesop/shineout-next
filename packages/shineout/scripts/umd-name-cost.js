@@ -2,15 +2,18 @@
 // Use the gzip window but bound the search for matches at build time. We
 // only need a ranking here. Zopfli still compresses the final script.
 const windowSize = 32768;
-const maxLength = 16;
-const chain = 160;
+const maxLength = 20;
+const chain = 180;
 const stride = maxLength + 1;
+// We tuned these estimates of bit cost together on the full precompressed
+// UMD. A match covers more than one character, so charging the full reuse
+// penalty at each character can overcount.
 const distance = Float64Array.from(
   { length: windowSize + 1 },
-  (_, i) => 2.95 + 0.946 * Math.log2(i || 1),
+  (_, i) => 3.3 + 0.81 * Math.log2(i || 1),
 );
 const length = Float64Array.from({ length: stride }, (_, i) =>
-  i < 3 ? 0 : 2.5 + 1.74 * Math.log2(i - 2),
+  i < 3 ? 0 : 3.55 + 1.4 * Math.log2(i - 2),
 );
 
 // Index pairs of bytes. A three-byte match crossing the changed character
@@ -101,7 +104,7 @@ module.exports = function nameCosts(bytes, slots, alphabet, short = slots) {
   const literal = new Float64Array(256);
   for (const byte of bytes) literal[byte]++;
   for (let i = 0; i < literal.length; i++)
-    literal[i] = 0.85 * Math.log2(n / (literal[i] + 1)) + 2.25;
+    literal[i] = 0.64 * Math.log2(n / (literal[i] + 1)) + 3.55;
 
   // Share the large tables across scoring passes. Every entry read by
   // a pass is either reset or overwritten for the current spelling.
@@ -169,7 +172,7 @@ module.exports = function nameCosts(bytes, slots, alphabet, short = slots) {
           }
         }
       }
-      const loss = penalty ? penalty[p] * 0.73 : 0;
+      const loss = penalty ? penalty[p] * 0.85 : 0;
       for (const c of alphabet) if (c !== bytes[p]) savings[slots[p] * 128 + c] += best[c] - loss;
     }
   };
