@@ -66,10 +66,6 @@ const uploadStyle: JsStyles<UploadClassType> = {
       border: `1px dashed ${token.uploadImageHandlerBorderColor}`,
       backgroundColor: token.uploadImageHandlerBackgroundColor,
       color: token.uploadImageHandlerFontColor,
-      '&:hover, &:hover': {
-        borderColor: token.uploadImageHandlerHoverBorderColor,
-        color: token.uploadImageHandlerHoverFontColor,
-      },
       '&:hover, &:hover svg': {
         borderColor: token.uploadImageHandlerHoverBorderColor,
         color: token.uploadImageHandlerHoverFontColor,

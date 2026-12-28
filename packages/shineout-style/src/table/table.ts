@@ -69,7 +69,6 @@ const tableStyle: JsStyles<TableClassType> = {
         verticalAlign: 'middle',
         background: token.tableTheadBackgroundColor,
         color: token.tableTheadFontColor,
-        boxSizing: 'border-box',
         fontWeight: token.tableTheadFontWeight,
         fontSize: token.tableTheadFontSize,
       },

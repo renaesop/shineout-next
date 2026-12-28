@@ -372,6 +372,44 @@ describe('Modern UMD styles', () => {
     },
   );
 
+  const declarationsFor = (css: string, selector: string) => {
+    const matches = css.split('}').filter((rule) => rule.trim().startsWith(selector + ' {'));
+    expect(matches).toHaveLength(1);
+    return matches[0].split('{')[1];
+  };
+
+  it('keeps dashed separators out of the solid button hover rules', () => {
+    const css = sheet('button-group');
+    expect(css).not.toMatch(/:not\(\.soui-button-dashed\)[^\s,{]*\.soui-button-dashed:hover/);
+    for (const variant of ['dashed', 'outline']) {
+      const selector = `.test-group .soui-button-${variant}.soui-button-primary:not(:disabled):hover::before`;
+      expect(declarationsFor(css, selector)).toContain(
+        'background: var(--soui-button-primary-outline-hover-border-color,var(--soui-brand-5,#429AFF));',
+      );
+    }
+  });
+
+  it('shares box sizing between table header and body cells', () => {
+    const css = sheet('table');
+    expect(css).toMatch(
+      /\.test-wrapper table th, \.test-wrapper table td \{[^}]*box-sizing: border-box;/,
+    );
+    expect(css).not.toMatch(/\.test-wrapper table th \{[^}]*box-sizing:/);
+  });
+
+  it('applies the upload hover colors once to the handler and its icon', () => {
+    const hover = '.test-wrapperDrop:not(.test-wrapperDisabled) .test-handler:hover';
+    const css = sheet('upload');
+    expect(css).not.toContain(`${hover}, ${hover} {`);
+    const colors = declarationsFor(css, `${hover}, ${hover} svg`);
+    expect(colors).toContain(
+      'color: var(--soui-upload-image-handler-hover-font-color,var(--soui-brand-5,#429AFF));',
+    );
+    expect(colors).toContain(
+      'border-color: var(--soui-upload-image-handler-hover-border-color,var(--soui-brand-5,#429AFF));',
+    );
+  });
+
   it('uses the outline separator on secondary buttons and preserves its position', () => {
     const css = sheet('button-group');
     const rule = css.match(/\.soui-button-secondary::before \{[^}]+\}/g);
