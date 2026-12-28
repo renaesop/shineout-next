@@ -78,6 +78,63 @@ describe('Standalone UMD constants', () => {
     });
   });
 
+  it('shares primitive values without confusing them with strings or shadowed bindings', () => {
+    const code = compile(`
+      var Shineout = (function () {
+        'use strict';
+        const repeated = [${Array(20).fill('null, void 0, !0, !1, ""').join(',')}];
+        return function (_string0, undefined, value = void 0) {
+          const obj = { "": "empty", null: "literal" };
+          return [
+            repeated.length, _string0, undefined, value,
+            null, void 0, !0, !1, "", "null", "undefined", "true", "false", obj[""], obj[null]
+          ];
+        };
+      })();
+    `);
+    expect(code.match(/\bvoid 0\b/g)).toHaveLength(1);
+    expect(code.match(/!0/g)).toHaveLength(1);
+    expect(code.match(/!1/g)).toHaveLength(1);
+    // The static empty key remains a literal.
+    expect(code.match(/""/g)).toHaveLength(2);
+    expect(evaluate(code)('local', 'shadow')).toEqual([
+      100,
+      'local',
+      'shadow',
+      undefined,
+      null,
+      undefined,
+      true,
+      false,
+      '',
+      'null',
+      'undefined',
+      'true',
+      'false',
+      'empty',
+      'literal',
+    ]);
+  });
+
+  it('preserves effects and exceptions in unary operands and skips delete targets', () => {
+    const code = compile(`
+      var Shineout = (function () {
+        'use strict';
+        const repeated = [${Array(20).fill('null, void 0, !0, !1, ""').join(',')}];
+        return fn => [void fn(), !fn(), delete null, delete (void 0), delete "", repeated[0]];
+      })();
+    `);
+    const fn = jest.fn().mockReturnValueOnce(1).mockReturnValueOnce(0);
+    const run = evaluate(code);
+    expect(run(fn)).toEqual([undefined, true, true, true, true, null]);
+    expect(fn).toHaveBeenCalledTimes(2);
+    expect(() =>
+      run(() => {
+        throw new Error('operand');
+      }),
+    ).toThrow('operand');
+  });
+
   it('shares short string values without turning short method names into computed reads', () => {
     const code = compile(`
       var Shineout = (function() {
@@ -918,6 +975,40 @@ describe('Standalone UMD local names', () => {
     expect(code).toContain('field40:G');
     expect(code).toMatch(/hotValue:[a-zA-Z$_]\}/);
   });
+
+  it.each(['true', 'false', 'undefined', 'null', '""'])(
+    'maps each shared %s back to its own line',
+    async (literal) => {
+      const code = [
+        'var Shineout = (function(exports) {',
+        '"use strict";',
+        'exports.read = () => [',
+        ...Array(20).fill(literal + ','),
+        ']; return exports; })({});',
+      ].join('\n');
+      const map = JSON.stringify({
+        version: 3,
+        sources: ['values.ts'],
+        sourcesContent: [code],
+        names: [],
+        mappings: 'AAAA' + ';AACA'.repeat(23),
+      });
+      const output: { code: string; map: string } = await minifyUmd({ code, map }, 'output.js');
+      const source = new SourceMap(JSON.parse(output.map));
+      const reads = Array.from(
+        output.code.matchAll(/(?:\[|,)[\w$]+(?=,|\])/g),
+        (hit) => hit.index! + 1,
+      );
+      expect(reads).toHaveLength(20);
+      reads.forEach((column, i) => {
+        expect(source.findEntry(0, column)).toMatchObject({
+          originalSource: 'values.ts',
+          originalLine: 3 + i,
+          originalColumn: 0,
+        });
+      });
+    },
+  );
 
   it('maps each shared property read to the original name and column', async () => {
     const pair = 'data.longCaption,\ndata.longCaption';
