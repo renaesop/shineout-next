@@ -173,15 +173,34 @@ async function build() {
         "typeof Map.prototype.entries === 'function'": 'true',
         "typeof Array.prototype[Symbol.iterator] === 'function'": 'true',
         "typeof String.prototype[Symbol.iterator] === 'function'": 'true',
+        // Preserve the self check in type-detect. Its CommonJS global fallback
+        // would otherwise probe window, global and self a second time.
+        "typeof self === 'object' ? self : global": "typeof self === 'object' ? self : globalThis",
       }),
       // ES2020 provides globalThis, including in environments that disallow eval.
       replace({
         preventAssignment: true,
         include: [/\/jss\/src\/utils\/globalThis\.js$/, /\/symbol-observable\/es\/index\.js$/],
+        "typeof globalThis !== 'undefined'": 'true',
         "Function('return this')()": 'globalThis',
       }),
+      // Only the equality polyfill is redundant. React 16 and 17 still need
+      // the subscription shim itself, including its server snapshot path.
+      replace({
+        preventAssignment: true,
+        include: /\/use-sync-external-store\/cjs\/use-sync-external-store-shim\.production\.js$/,
+        '"function" === typeof Object.is': 'true',
+      }),
+      // The bundled classnames entry always receives CommonJS exports. Its
+      // own global and AMD branches must never run in the host page.
+      replace({
+        preventAssignment: true,
+        include: /\/classnames\/index\.js$/,
+        "typeof module !== 'undefined' && module.exports": 'true',
+      }),
       nodeResolve({ extensions: ['.mjs', '.js', '.ts', '.tsx', '.json'], browser: true }),
-      commonjs({ transformMixedEsModules: true }),
+      // Keep lazy wrappers for conditional requires and CommonJS cycles.
+      commonjs({ transformMixedEsModules: true, strictRequires: 'auto' }),
     ],
   });
   try {

@@ -1,6 +1,7 @@
 const assert = require('node:assert/strict');
 const { webcrypto } = require('node:crypto');
 const vm = require('node:vm');
+const { parseSync, traverse, types: t } = require('@babel/core');
 const React = require('react');
 const ReactDOM = require('react-dom');
 const { renderToString } = require('react-dom/server');
@@ -27,12 +28,48 @@ function checkModernUmd(source) {
   const script = new vm.Script(source, { filename: 'shineout.modern.min.js' });
   assert.ok(!/\b(?:eval|Function)\s*\(/.test(source), 'Unexpected dynamic code execution');
 
-  for (const name of ['type-detect', 'deep-eql']) {
-    const notice = new RegExp(
-      name + /\s+\* Copyright\(c\) 2013 Jake Luer[^\n]*\s+\* MIT Licensed/.source,
-      'i',
+  // Inspect actual expressions, not examples or text in the license headers.
+  const ast = parseSync(source, { sourceType: 'script', configFile: false, babelrc: false });
+  traverse(ast, {
+    UnaryExpression({ node, scope }) {
+      if (node.operator !== 'typeof') return;
+      // The banner already reads globalThis and the store requires Object.is.
+      const arg = node.argument;
+      if (t.isIdentifier(arg, { name: 'globalThis' }) && !scope.getBinding('globalThis'))
+        assert.fail('Unexpected legacy probe for globalThis');
+      if (
+        (t.isMemberExpression(arg) || t.isOptionalMemberExpression(arg)) &&
+        t.isIdentifier(arg.object, { name: 'Object' }) &&
+        (arg.computed
+          ? t.isStringLiteral(arg.property, { value: 'is' })
+          : t.isIdentifier(arg.property, { name: 'is' })) &&
+        !scope.getBinding('Object')
+      )
+        assert.fail('Unexpected legacy probe for Object.is');
+    },
+  });
+
+  const notices = ast.comments.map(({ value }) => value.replace(/[\s*]+/g, ' '));
+  function checkNotice(name, ...terms) {
+    assert.ok(
+      notices.some((notice) => terms.every((term) => term.test(notice))),
+      'Missing notice for ' + name,
     );
-    assert.ok(notice.test(source), 'Missing notice for ' + name);
+  }
+  checkNotice('classnames', /Copyright \(c\) 2018 Jed Watson\./, /Licensed under the MIT License/);
+  checkNotice(
+    'use-sync-external-store',
+    /@license React use-sync-external-store-shim\.production\.js/,
+    /Copyright \(c\) Meta Platforms, Inc\. and affiliates\./,
+    /licensed under the MIT license found in the LICENSE file in the root directory of this source tree\./,
+  );
+  checkNotice(
+    'jss',
+    /@copyright Oleg Isonen \(Slobodskoi\) \/ Isonen 2014-present/,
+    /@license MIT/,
+  );
+  for (const name of ['type-detect', 'deep-eql']) {
+    checkNotice(name, new RegExp(name), /Copyright\(c\) 2013 Jake Luer/i, /MIT Licensed/);
   }
   assert.ok(!source.includes('chai/deep-eql__'), 'Unexpected legacy WeakMap fallback');
 
@@ -200,12 +237,16 @@ function checkModernUmd(source) {
 
     const registry = new lib.SheetsRegistry();
     createdButton = false;
-    const button = React.createElement(lib.Button, { type: 'primary' }, 'Continue');
+    const button = React.createElement(
+      lib.Button,
+      { type: 'primary', className: 'extra', classNames: { root: 'semantic' } },
+      'Continue',
+    );
     const html = renderToString(
       React.createElement(lib.JssProvider, { registry, isSSR: true }, button),
     );
     if (mode === 'global') assert.ok(createdButton, 'Button must use the host React.createElement');
-    assert.match(html, /soui-button-primary/);
+    assert.match(html, /class="extra [^"]*soui-button-primary[^"]* semantic"/);
     assert.match(html, />Continue</);
     const css = registry.toString();
     assert.ok(css.includes('display: inline-flex;'));
