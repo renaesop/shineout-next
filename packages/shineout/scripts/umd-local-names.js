@@ -118,7 +118,7 @@ function bindings(code) {
         local.fixed ||
         reserved.has(local.name) ||
         !count ||
-        count > 40 ||
+        count > 4000 ||
         !/^[a-zA-Z$_][a-zA-Z0-9$_]*$/.test(local.name) ||
         !['const', 'let', 'var', 'param', 'hoisted'].includes(binding.kind) ||
         binding.path.isCatchClause() ||
@@ -175,26 +175,30 @@ module.exports = async function localNames(code) {
     }
     count += local.name.length;
   }
-  const short = slots.slice();
+  // Start with less frequent locals. Keep common names stable until
+  // the pass that refines all names, including their references.
+  const initial = slots.slice();
+  const singleScopes = [];
+  for (const local of movable) {
+    if (local.name.length === 1) singleScopes[local.slot] = local.peers;
+    if (local.positions.length <= 40) continue;
+    for (const pos of local.positions) initial.fill(-1, pos, pos + local.name.length);
+  }
+  const short = initial.slice();
   for (const local of movable) {
     if (local.name.length === 1) continue;
     for (const pos of local.positions) short.fill(-1, pos, pos + local.name.length);
   }
-  const score = nameCosts(bytes, slots, alphabet, short);
   const savings = new Float32Array(count * 128);
   const available = (local, name) => {
     for (const other of local.conflicts) if (other.name === name) return false;
     return true;
   };
-  // Start with free single letters. Then allow two locals in one scope to
-  // trade names. Prefer stable choices when their neighborhoods overlap.
-  for (let round = 0; round < 28; round++) {
-    const swaps = round >= 14;
-    score(savings, swaps);
+  function apply(swaps, active, threshold, bias) {
     const proposals = [];
     for (const local of movable) {
       const { name, slot } = local;
-      if (!swaps && name.length > 1) continue;
+      if (active[local.positions[0]] < 0 || (!swaps && name.length > 1)) continue;
       for (let i = 0; i < name.length; i++) {
         for (const c of alphabet) {
           let gain = savings[(slot + i) * 128 + c] - local.bias;
@@ -202,11 +206,11 @@ module.exports = async function localNames(code) {
           const next = name.slice(0, i) + String.fromCharCode(c) + name.slice(i + 1);
           const peer = local.peers.get(next);
           if (peer) {
-            if (!swaps || peer.slot === undefined) continue;
+            if (!swaps || peer.slot === undefined || active[peer.positions[0]] < 0) continue;
             gain += savings[(peer.slot + i) * 128 + name.charCodeAt(i)] - peer.bias;
           }
           if (
-            gain > 1.1 &&
+            gain > threshold &&
             !reserved.has(next) &&
             t.isValidIdentifier(next) &&
             available(local, next) &&
@@ -225,7 +229,7 @@ module.exports = async function localNames(code) {
         bytes.write(name, pos, 'ascii');
         busy.fill(1, Math.max(0, pos - 4), pos + 5);
       }
-      if (swaps) local.bias++;
+      if (swaps) local.bias += bias;
       local.name = name;
     }
     for (const { local, next, peer } of proposals) {
@@ -236,6 +240,30 @@ module.exports = async function localNames(code) {
       } else local.peers.delete(local.name);
       rename(local, next);
     }
+    return proposals.length > 0;
+  }
+
+  // Recompute literal frequencies and clear change penalties between
+  // phases. A swap changes two neighborhoods so prefer stable choices.
+  function phase(active, options, threshold, bias, singles = false) {
+    for (const local of movable) local.bias = 0;
+    const score = nameCosts(bytes, active, alphabet, short, { ...options, singleScopes });
+    // Start with free single letters before trading names in a scope.
+    function run(swaps) {
+      for (let round = 0; round < 14; round++) {
+        score(savings, swaps);
+        if (!apply(swaps, active, threshold, bias)) break;
+      }
+    }
+    if (singles) run(false);
+    run(true);
+  }
+  phase(initial, { forward: 0.5 }, 1.1, 1, true);
+  // Alternate scoring both ends of a match and refining only the copy.
+  const search = { maxLength: 24, chain: 220 };
+  for (let cycle = 0; cycle < 5; cycle++) {
+    phase(slots, { ...search, near: true, reuse: 0.9, forward: 0.5 }, 1.5, 1.5);
+    phase(slots, search, 1.5, 1.5);
   }
   const result = bytes.toString();
   assert.deepEqual(await references(result), await references(code), 'UMD binding changed');

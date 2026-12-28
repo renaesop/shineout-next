@@ -21,6 +21,24 @@ describe('Modern UMD short names', () => {
     expect(gzipSync(result).length).toBeLessThan(gzipSync(source).length);
   });
 
+  it('aligns frequently used parameters without switching their values', async () => {
+    const make = (a: string, b: string) => {
+      const entries = Array.from({ length: 43 }, (_, i) => `${a}+${b}*${i}`);
+      return `(function(${a},${b}){return [${entries.join(',')}]})(3,7)`;
+    };
+    const calls = [make('a', 'b'), make('b', 'a'), make('c', 'd'), make('a', 'b')];
+    const source = `(function(){"use strict";return [${calls.join(',')}]})()`;
+    const result = await localNames(source);
+    expect(result.length).toBe(source.length);
+    expect(gzipSync(result).length).toBeLessThan(gzipSync(source).length);
+    const groups = run(result);
+    expect(groups).toHaveLength(4);
+    for (const group of groups) {
+      expect(group).toHaveLength(43);
+      expect([group[0], group[1], group[42]]).toEqual([3, 10, 297]);
+    }
+  });
+
   async function compile(body: string) {
     const source = `(function(o,g){o.Shineout=g()})(globalThis,function(){"use strict";
       var Shineout=(function(exports){
@@ -170,6 +188,96 @@ describe('Modern UMD short names', () => {
 
 describe('UMD name scoring', () => {
   const costs = require('../../../scripts/umd-name-cost');
+
+  // The trailing b's balance the two a's. Renaming both a's to b leaves
+  // the repeated five bytes intact and does not change the literal price.
+  function repeated(shared: boolean, swaps: boolean) {
+    const bytes = Buffer.from('!ABaCD____ABaCD?bb');
+    const slots = new Int32Array(bytes.length).fill(-1);
+    slots[3] = 0;
+    slots[12] = shared ? 0 : 1;
+    const score = costs(bytes, slots, [97, 98]);
+    const gains = new Float32Array(256);
+    score(gains, swaps);
+    return [gains[98], gains[128 + 98]];
+  }
+
+  it.each([false, true])(
+    'preserves matches across reads of one binding with swaps set to %s',
+    (swaps) => {
+      const [gain] = repeated(true, swaps);
+      expect(gain).toBeCloseTo(0);
+    },
+  );
+
+  it('charges a lost match to either of two independently renamed bindings', () => {
+    const [source, copy] = repeated(false, true);
+    expect(source).toBeLessThan(0);
+    expect(copy).toBeLessThan(0);
+  });
+
+  it('can credit the earlier source of a new match and clears the credit on rescore', () => {
+    const bytes = Buffer.from('!ABaCD____ABbCD?');
+    const slots = new Int32Array(bytes.length).fill(-1);
+    slots[3] = 0;
+    slots[12] = 1;
+    const score = costs(bytes, slots, [97, 98], slots, {
+      forward: 0.5,
+      singleScopes: [new Map(), new Map()],
+    });
+    const gains = new Float32Array(256);
+    score(gains, true);
+    expect(gains[98]).toBeGreaterThan(0);
+    expect(gains[128 + 97]).toBeGreaterThan(0);
+    bytes[12] = 97;
+    score(gains, false);
+    expect(gains[98]).toBeCloseTo(0);
+    score(gains, true);
+    expect(gains[98]).toBeLessThan(0);
+    expect(gains[128 + 98]).toBeLessThan(0);
+  });
+
+  it('retains a match with the same binding behind an unrelated nearer copy', () => {
+    const bytes = Buffer.from('!ABaCD____ABaCD....ABaCD?bbb');
+    const slots = new Int32Array(bytes.length).fill(-1);
+    slots[3] = slots[21] = 0;
+    slots[12] = 1;
+    const gains = new Float32Array(256);
+    // Both distances have equal cost for the near model. The source of
+    // the third match can switch to the first occurrence at no cost.
+    const score = costs(bytes, slots, [97, 98], slots, { near: true });
+    score(gains, false);
+    expect(gains[98]).toBeCloseTo(0);
+    expect(gains[128 + 98]).toBeLessThan(0);
+  });
+
+  it('rejects lengths that could wrap a match step to zero', () => {
+    const bytes = Buffer.alloc(257, 97);
+    const slots = new Int32Array(bytes.length);
+    expect(() => costs(bytes, slots, [97, 98], slots, { maxLength: 256 })).toThrow(RangeError);
+    const score = costs(bytes, slots, [97, 98], slots, { maxLength: 255 });
+    const gains = new Float32Array(128);
+    score(gains, true);
+    expect(gains[97]).toBe(0);
+    expect(gains.every(Number.isFinite)).toBe(true);
+  });
+
+  it('does not count a match between single letters that must trade places', () => {
+    const bytes = Buffer.from('!ABaCD____ABbCD?');
+    const slots = new Int32Array(bytes.length).fill(-1);
+    slots[3] = 0;
+    slots[12] = 1;
+    const scope = new Map();
+    const gains = new Float32Array(256);
+    const score = costs(bytes, slots, [97, 98], slots, {
+      forward: 0.5,
+      singleScopes: [scope, scope],
+    });
+    score(gains, true);
+    expect(gains[98]).toBeCloseTo(0);
+    expect(gains[128 + 97]).toBeCloseTo(0);
+  });
+
   function compare(gap: number, swaps: boolean) {
     const bytes = Buffer.from('ABaCD' + 'z'.repeat(gap - 5) + 'ABbCD');
     const slots = new Int32Array(bytes.length).fill(-1);

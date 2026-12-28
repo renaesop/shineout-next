@@ -66,11 +66,28 @@ Run `TZ=America/New_York pnpm exec jest --runInBand umd-dayjs.spec.ts` to
 cover the daylight saving transition as well as the fallback cases.
 
 The final naming pass uses the 32 KiB gzip window to estimate which
-equal-length ASCII names make adjacent code compress better. Its scratch
-arrays are reused between passes and stay on the build machine. Babel
-tracks the bindings and Terser checks the declaration offsets of the
-resulting references. The script keeps the original source map columns.
-As with other minified code, do not rely on a function's inferred name.
+equal-length ASCII names make adjacent code compress better. The first
+passes keep frequently used names fixed. Later passes consider them too,
+alternating two estimates of match costs. A repeated reference can still
+match its source after both change. Distinct single-letter names in the
+same scope cannot match each other, even if they swap names.
+
+These passes add build time. Their scratch arrays stay on the build
+machine. Babel tracks the bindings and Terser checks the declaration
+offsets of the resulting references. The script keeps the original source
+map columns. As with other minified code, do not rely on a function's
+inferred name.
+
+Use the actual precompressed output to check the 220 kB budget after
+changes to the bundle. From the workspace root, run
+
+```sh
+file=packages/shineout/dist/dist/shineout.modern.min.js
+gzip -dc "$file.gz" | cmp - "$file"
+test "$(wc -c < "$file.gz")" -le 220000
+```
+
+A server that recompresses the script can produce a different size.
 
 Parameter initializers can refer to an outer variable even if the
 function body declares another variable with that name. In that case

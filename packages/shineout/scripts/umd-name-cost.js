@@ -2,19 +2,6 @@
 // Use the gzip window but bound the search for matches at build time. We
 // only need a ranking here. Zopfli still compresses the final script.
 const windowSize = 32768;
-const maxLength = 20;
-const chain = 180;
-const stride = maxLength + 1;
-// We tuned these estimates of bit cost together on the full precompressed
-// UMD. A match covers more than one character, so charging the full reuse
-// penalty at each character can overcount.
-const distance = Float64Array.from(
-  { length: windowSize + 1 },
-  (_, i) => 3.3 + 0.81 * Math.log2(i || 1),
-);
-const length = Float64Array.from({ length: stride }, (_, i) =>
-  i < 3 ? 0 : 3.55 + 1.4 * Math.log2(i - 2),
-);
 
 // Index pairs of bytes. A three-byte match crossing the changed character
 // always has two unchanged neighbors, adjacent or separated by one byte.
@@ -29,7 +16,7 @@ function pairs(bytes, gap, head, prev) {
 
 function costs(bytes, prev, literal, model) {
   const n = bytes.length;
-  const { prefix, suffix, step, first, second } = model;
+  const { prefix, suffix, step, first, second, maxLength, chain, stride, distance, length } = model;
   prefix.fill(Infinity);
   first.fill(0);
   second.fill(0);
@@ -75,14 +62,15 @@ function costs(bytes, prev, literal, model) {
 // For each selected match, charge its source for the cheapest alternative
 // that still covers the affected byte, including a literal.
 function reuseCost(bytes, slots, literal, model) {
-  const { first, second, prefix, suffix, step } = model;
+  const { first, second, prefix, suffix, step, maxLength, stride, distance, length } = model;
   const penalty = model.penalty.fill(0);
   for (let end = bytes.length; end > 0; end -= step[end]) {
     const start = end - step[end];
     if (step[end] === 1) continue;
     const old = first[start * stride + step[end]];
     for (let pos = start; pos < end; pos++) {
-      if (slots[pos - old] < 0) continue;
+      // A source and a copy of the same identifier byte change together.
+      if (slots[pos - old] < 0 || slots[pos - old] === slots[pos]) continue;
       let best = prefix[pos] + literal[bytes[pos]] + suffix[pos + 1];
       for (let i = Math.max(0, pos - maxLength + 1); i <= pos; i++) {
         for (let k = Math.max(3, pos - i + 1); k <= maxLength; k++) {
@@ -99,16 +87,36 @@ function reuseCost(bytes, slots, literal, model) {
   return penalty;
 }
 
-module.exports = function nameCosts(bytes, slots, alphabet, short = slots) {
+module.exports = function nameCosts(bytes, slots, alphabet, short = slots, options = {}) {
+  // DEFLATE block boundaries and symbol frequencies are unknown until
+  // compression. Use two estimates for the costs of literals and matches.
+  const { maxLength = 20, chain = 180, forward = 0, reuse = 0.85, near = false } = options;
+  // Each selected match length must fit in the Uint8Array of steps.
+  if (!Number.isInteger(maxLength) || maxLength < 3 || maxLength > 255)
+    throw new RangeError('Expected a match length between 3 and 255');
+  const stride = maxLength + 1;
+  const distance = Float64Array.from({ length: windowSize + 1 }, (_, i) =>
+    near ? 3 + 0.95 * Math.log2(Math.max(i, 24)) : 3.3 + 0.81 * Math.log2(i || 1),
+  );
+  const length = Float64Array.from({ length: stride }, (_, i) =>
+    i < 3 ? 0 : near ? 3 + Math.log2(i - 2) : 3.55 + 1.4 * Math.log2(i - 2),
+  );
   const n = bytes.length;
   const literal = new Float64Array(256);
   for (const byte of bytes) literal[byte]++;
-  for (let i = 0; i < literal.length; i++)
-    literal[i] = 0.64 * Math.log2(n / (literal[i] + 1)) + 3.55;
+  for (let i = 0; i < literal.length; i++) {
+    const bits = Math.log2(n / (literal[i] + 1));
+    literal[i] = near ? 0.6 * bits + 3.3 : 0.64 * bits + 3.55;
+  }
 
   // Share the large tables across scoring passes. Every entry read by
   // a pass is either reset or overwritten for the current spelling.
   const model = {
+    stride,
+    maxLength,
+    chain,
+    distance,
+    length,
     prefix: new Float64Array(n + 1),
     suffix: new Float64Array(n + 1),
     step: new Uint8Array(n + 1),
@@ -119,6 +127,7 @@ module.exports = function nameCosts(bytes, slots, alphabet, short = slots) {
   const head = new Int32Array(65536);
   const prev = new Int32Array(n).fill(-1);
   const skip = new Int32Array(n).fill(-1);
+  let credit;
   return function score(savings, swaps) {
     pairs(bytes, 1, head, prev);
     pairs(bytes, 2, head, skip);
@@ -127,11 +136,31 @@ module.exports = function nameCosts(bytes, slots, alphabet, short = slots) {
     const penalty = swaps && reuseCost(bytes, slots, literal, model);
     const active = swaps ? slots : short;
     const best = new Float64Array(256);
+    if (forward) {
+      if (!credit || credit.length !== savings.length) credit = new Float32Array(savings.length);
+      else credit.fill(0);
+    }
     savings.fill(0);
     for (let p = 2; p < n - 2; p++) {
       if (active[p] < 0) continue;
+      const scope = options.singleScopes?.[active[p]];
       const limit = prefix[n] - prefix[p] - suffix[p + 1];
-      for (const c of alphabet) best[c] = limit - literal[c];
+
+      // The new character may still be copied from another occurrence
+      // of this binding. Price that alternative once for all candidates.
+      let retained = -Infinity;
+      for (let i = Math.max(0, p - maxLength + 1); i <= p; i++) {
+        for (let k = Math.max(3, p - i + 1); k <= maxLength; k++) {
+          const key = i * stride + k;
+          let offset = model.first[key];
+          if (!offset) break;
+          if (slots[p - offset] !== slots[p]) offset = model.second[key];
+          if (!offset || slots[p - offset] !== slots[p]) continue;
+          const gain = prefix[n] - prefix[i] - distance[offset] - length[k] - suffix[i + k];
+          retained = Math.max(retained, gain);
+        }
+      }
+      for (const c of alphabet) best[c] = Math.max(retained, limit - literal[c]);
 
       // Match on the preceding pair, the two surrounding bytes or the
       // following pair. Extend in both directions without crossing p.
@@ -146,6 +175,9 @@ module.exports = function nameCosts(bytes, slots, alphabet, short = slots) {
         ) {
           const c = bytes[q];
           if (c === bytes[p]) continue;
+          // Distinct single-letter names in one scope cannot become
+          // identical. Swapping them preserves the mismatch.
+          if (scope && options.singleScopes[slots[q]] === scope) continue;
           if (
             after &&
             bytes[p - 1] === bytes[q - 1] &&
@@ -162,18 +194,29 @@ module.exports = function nameCosts(bytes, slots, alphabet, short = slots) {
             bytes[p + right + 1] === bytes[q + right + 1]
           )
             right++;
+          let benefit = 0;
           const available = prefix[n] - distance[p - q];
           for (let a = 0; a <= left && a < p - q; a++) {
             const last = Math.min(maxLength - 1 - a, right, p - q - 1);
             for (let b = Math.max(0, 2 - a); b <= last; b++) {
               const gain = available - prefix[p - a] - length[a + 1 + b] - suffix[p + b + 1];
               if (gain > best[c]) best[c] = gain;
+              if (gain > benefit) benefit = gain;
             }
+          }
+          // Changing the earlier local instead could enable the same
+          // match. Count only its best use to avoid adding overlaps.
+          if (credit && benefit > 0 && slots[q] >= 0) {
+            const key = slots[q] * 128 + bytes[p];
+            if (benefit > credit[key]) credit[key] = benefit;
           }
         }
       }
-      const loss = penalty ? penalty[p] * 0.85 : 0;
-      for (const c of alphabet) if (c !== bytes[p]) savings[slots[p] * 128 + c] += best[c] - loss;
+      const loss = penalty ? penalty[p] * reuse : 0;
+      for (const c of alphabet) if (c !== bytes[p]) savings[active[p] * 128 + c] += best[c] - loss;
+    }
+    if (credit) {
+      for (let i = 0; i < savings.length; i++) savings[i] += forward * credit[i];
     }
   };
 };
