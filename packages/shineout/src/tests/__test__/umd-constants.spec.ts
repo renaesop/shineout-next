@@ -116,6 +116,23 @@ describe('Standalone UMD constants', () => {
     ]);
   });
 
+  it('leaves literal null prototypes in place when sharing other nulls', () => {
+    const code = compile(`
+      var Shineout = (function () {
+        'use strict';
+        const list = [${Array(20).fill('null').join(',')}];
+        return [{ __proto__: null }, { "__proto__": null }, list];
+      })();
+    `);
+    expect(code).toContain('__proto__: null');
+    expect(code).toContain('"__proto__": null');
+    expect(code.match(/\bnull\b/g)).toHaveLength(3);
+    const [first, second, list] = evaluate(code);
+    expect(Object.getPrototypeOf(first)).toBeNull();
+    expect(Object.getPrototypeOf(second)).toBeNull();
+    expect(list).toEqual(Array(20).fill(null));
+  });
+
   it('preserves effects and exceptions in unary operands and skips delete targets', () => {
     const code = compile(`
       var Shineout = (function () {

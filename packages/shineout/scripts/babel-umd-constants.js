@@ -65,6 +65,16 @@ module.exports = ({ types: t }) => ({
           else recordString(path.node.value, path);
         },
         NullLiteral(path) {
+          // V8 can create a null-prototype literal directly. Using a variable
+          // here slowed initialization of the full bundle in Node 18 and 22.
+          const { key, computed } = path.parent;
+          if (
+            path.parentPath.isObjectProperty() &&
+            !computed &&
+            (t.isIdentifier(key, { name: '__proto__' }) ||
+              t.isStringLiteral(key, { value: '__proto__' }))
+          )
+            return;
           if (path.isReferenced()) record(null, path);
         },
         UnaryExpression(path) {
