@@ -133,8 +133,7 @@ const Tr = (props: TrProps) => {
   const shouldObserveRowHeight = !!props.setRowHeight && !props.strictRowHeight;
 
   useEffect(() => {
-    // 祖先元素不可见时（display: none）
-    if (!shouldObserveRowHeight || !trRef.current || !trRef.current.offsetParent) return;
+    if (!shouldObserveRowHeight || !trRef.current) return;
     const cancelObserver = addResizeObserver(trRef.current, setVirtualRowHeight, {
       direction: 'y',
       lazy: true,
@@ -570,13 +569,13 @@ const isSameHover = (prev: TrProps, next: TrProps) => {
 const isTrPropsEqual = (prev: TrProps, next: TrProps) => {
   if (!prev.rowMemo || !next.rowMemo) return false;
   return (
-    util.shallowEqual(prev, next, { skip: MEMO_SKIP_KEYS }) &&
+    util.compareProps(prev, next, { skip: MEMO_SKIP_KEYS }) &&
     (!next.treeColumnsName || prev.treeExpandLevel === next.treeExpandLevel) &&
     isSameRowCells(prev.row, next.row) &&
     isSameStickyInfo(prev.rowSpanStickyInfo, next.rowSpanStickyInfo) &&
     isSameHover(prev, next) &&
-    util.shallowEqual(prev.bodyRowSemStyle, next.bodyRowSemStyle) &&
-    util.shallowEqual(prev.bodyCellSemStyle, next.bodyCellSemStyle)
+    util.compareProps(prev.bodyRowSemStyle, next.bodyRowSemStyle) &&
+    util.compareProps(prev.bodyCellSemStyle, next.bodyCellSemStyle)
   );
 };
 

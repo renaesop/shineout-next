@@ -1,61 +1,10 @@
 import { JsStyles } from '../jss-style';
 import token from '@sheinx/theme';
-import border from '../input/input-border';
+import border, { inputBorderToken } from '../input/input-border';
 import { DatePickerClasses } from '@sheinx/base';
-import { animations } from '../common'
+import { scaleYAnimation } from '../common'
 
 export type DatePickerClassType = keyof DatePickerClasses;
-
-const inputBorderToken = {
-  lineHeight: token.lineHeightDynamic,
-  borderRadius: token.inputBorderRadius,
-
-  fontSize: token.inputFontSize,
-  fontWeight: token.inputFontWeight,
-  smallFontSize: token.inputSmallFontSize,
-  largeFontSize: token.inputLargeFontSize,
-
-  paddingY: token.inputPaddingY,
-  smallPaddingY: token.inputSmallPaddingY,
-  largePaddingY: token.inputLargePaddingY,
-
-  paddingX: token.inputPaddingX,
-  smallPaddingX: token.inputSmallPaddingX,
-  largePaddingX: token.inputLargePaddingX,
-
-  borderColor: token.inputBorderColor,
-  borderWidth: token.inputBorderWidth,
-  focusBorderColor: token.inputFocusBorderColor,
-  hoverBorderColor: token.inputHoverBorderColor,
-  disabledBorderColor: token.inputDisabledBorderColor,
-  errorBorderColor: token.inputErrorBorderColor,
-  errorHoverBorderColor: token.inputErrorHoverBorderColor,
-  errorFocusBorderColor: token.inputErrorFocusBorderColor,
-
-  fontColor: token.inputFontColor,
-  disabledFontColor: token.inputDisabledFontColor,
-  disabledPlaceholderColor: token.inputDisabledPlaceholderColor,
-
-  backgroundColor: token.inputBackgroundColor,
-  hoverBackgroundColor: token.inputHoverBackgroundColor,
-  focusBackgroundColor: token.inputFocusBackgroundColor,
-  disabledBackgroundColor: token.inputDisabledBackgroundColor,
-  errorBackgroundColor: token.inputErrorBackgroundColor,
-  errorFocusBackgroundColor: token.inputErrorFocusBackgroundColor,
-  errorHoverBackgroundColor: token.inputErrorHoverBackgroundColor,
-
-  focusShadow: token.inputFocusShadow,
-  errorFocusShadow: token.inputErrorFocusShadow,
-
-  innerTitlePaddingY: token.inputInnerPaddingY,
-  innerTitlePaddingX: token.inputInnerPaddingX,
-
-  smallInnerTitlePaddingY: token.inputInnerSmallPaddingY,
-  smallInnerTitlePaddingX: token.inputInnerSmallPaddingX,
-
-  largeInnerTitlePaddingY: token.inputInnerLargePaddingY,
-  largeInnerTitlePaddingX: token.inputInnerLargePaddingX,
-};
 
 const inputBorder = border('wrapper', inputBorderToken);
 const { wrapper, wrapperDisabled, ...restWrapper } = inputBorder;
@@ -70,7 +19,7 @@ linear-gradient(to left, transparent 0%,transparent 50%, ${token.datePickerCellR
 
 const datePickerStyle: JsStyles<DatePickerClassType> = {
   rootClass: {},
-  ...animations,
+  ...scaleYAnimation,
   wrapper: {
     display: 'inline-block',
     position: 'relative',

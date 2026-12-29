@@ -1,5 +1,6 @@
 import React from 'react';
-import { cleanup, render, fireEvent, waitFor } from '@testing-library/react';
+import { flushSync } from 'react-dom';
+import { act, cleanup, render, fireEvent, waitFor } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import Upload from '..';
 import mountTest from '../../tests/mountTest';
@@ -315,6 +316,49 @@ describe('Upload[Drop onStart]', () => {
     const uploadWrapper = container.querySelector(wrapper)!;
     attributesTest(uploadWrapper.querySelector(dropItem)!, 'data-soui-dragover', 'false');
   });
+  test('disabling a drop target clears hover until the next drag', () => {
+    const beforeDrop = jest.fn();
+    const { container, rerender } = render(<Upload drop beforeDrop={beforeDrop} />);
+    const target = () => container.querySelector(dropItem)!;
+    expect(target().tagName).toBe('SPAN');
+    fireEvent.dragOver(target());
+    expect(target()).toHaveAttribute('data-soui-dragover', 'true');
+
+    rerender(<Upload drop disabled beforeDrop={beforeDrop} />);
+    expect(target()).toHaveAttribute('data-soui-dragover', 'false');
+    fireEvent.dragOver(target());
+    fireEvent.drop(target(), { dataTransfer: { files: [new File(['sample'], 'item.txt')] } });
+    expect(beforeDrop).not.toHaveBeenCalled();
+    expect(target()).toHaveAttribute('data-soui-dragover', 'false');
+
+    rerender(<Upload drop beforeDrop={beforeDrop} />);
+    expect(target()).toHaveAttribute('data-soui-dragover', 'false');
+    fireEvent.dragOver(target());
+    expect(target()).toHaveAttribute('data-soui-dragover', 'true');
+    fireEvent.dragLeave(target());
+    expect(target()).toHaveAttribute('data-soui-dragover', 'false');
+  });
+
+  test('ignores pending drag events from a previous enabled state', () => {
+    const { container, rerender } = render(<Upload drop />);
+    act(() => {
+      fireEvent.dragOver(container.querySelector(dropItem)!);
+      flushSync(() => rerender(<Upload drop disabled />));
+      flushSync(() => rerender(<Upload drop />));
+    });
+    expect(container.querySelector(dropItem)).toHaveAttribute('data-soui-dragover', 'false');
+  });
+
+  test('turning drop off and on discards the previous drag', () => {
+    const { container, rerender } = render(<Upload drop />);
+    fireEvent.dragOver(container.querySelector(dropItem)!);
+    expect(container.querySelector(dropItem)).toHaveAttribute('data-soui-dragover', 'true');
+    rerender(<Upload drop={false} />);
+    expect(container.querySelector(dropItem)).toBeNull();
+    rerender(<Upload drop />);
+    expect(container.querySelector(dropItem)).toHaveAttribute('data-soui-dragover', 'false');
+  });
+
   test('should upload file when set drop', async () => {
     const files = new File(['content'], 'test.txt');
     const onStart = jest.fn();
@@ -331,6 +375,38 @@ describe('Upload[Drop onStart]', () => {
   });
 });
 describe('Upload[Multiple]', () => {
+  test('replacing a result drops only that item and preserves the controlled input', () => {
+    const value = [{ name: 'first.txt' }, { name: 'second.txt' }, { name: 'last.txt' }];
+    const onChange = jest.fn();
+    const filesFilter = jest.fn((_files: File[]) => []);
+    const { getByText } = render(
+      <UploadTest
+        value={value}
+        renderResult={(item: { name: string }) => item.name}
+        drop
+        accept='.txt'
+        filesFilter={filesFilter}
+        onChange={onChange}
+      />,
+    );
+    const target = getByText('second.txt');
+    fireEvent.drop(target, { dataTransfer: { files: [new File([''], 'skip.png')] } });
+    expect(onChange).not.toHaveBeenCalled();
+    const replacement = new File(['sample'], 'replacement.txt');
+    fireEvent.drop(target, { dataTransfer: { files: [replacement] } });
+    expect(onChange).toHaveBeenCalledTimes(1);
+    const next = onChange.mock.calls[0][0];
+    expect(next).toEqual([{ name: 'first.txt' }, { name: 'last.txt' }]);
+    expect(next[1]).toBe(value[2]);
+    expect(Object.isFrozen(next)).toBe(true);
+    expect(Object.isFrozen(next[0])).toBe(true);
+    expect(value.map((item) => item.name)).toEqual(['first.txt', 'second.txt', 'last.txt']);
+    expect(filesFilter).not.toHaveBeenCalled();
+    jest.runOnlyPendingTimers();
+    expect(filesFilter).toHaveBeenCalledTimes(1);
+    expect(filesFilter.mock.calls[0][0][0]).toBe(replacement);
+  });
+
   test('should render when set multiple', async () => {
     const { container } = render(<UploadTest name='file' multiple />);
 
